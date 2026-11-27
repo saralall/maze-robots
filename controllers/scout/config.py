@@ -1,0 +1,86 @@
+"""All tunable numbers for the scout controller.
+
+Every threshold, gain, speed, radius, time limit and device name lives here, so
+that logic modules contain no magic numbers and experiments only change this
+file. Units are SI (metres, seconds, radians) and are part of each name.
+
+This module uses no devices and imports nothing from Webots.
+"""
+
+import math
+
+# --- shared ------------------------------------------------------------------
+
+# Basic simulation step. Must match WorldInfo.basicTimeStep in the world files.
+TIME_STEP_MS = 32
+
+# Robot with this id never gives way; the other robot yields to it (SPEC §7).
+PRIORITY_ROBOT_ID = 1
+
+# Known start poses in the shared world frame, one per robot id (SPEC §7).
+# Odometry starts from these, so both robots report comparable positions.
+# Values are placeholders until Member A fixes the start area in the worlds.
+START_POSES = {
+    1: (0.0, 0.0, math.pi / 2),
+    2: (0.0, -0.10, math.pi / 2),
+}
+
+# --- motion layer (Member B) -------------------------------------------------
+# Member B adds wall-following, turning and odometry constants here.
+
+# --- decision layer (Member C) -----------------------------------------------
+
+# Mission timing. RETURN starts early enough to drive back before the limit.
+MISSION_TIME_LIMIT_S = 5 * 60.0
+RETURN_RESERVE_S = 60.0
+
+# A robot closer than this to its start pose counts as "back at the exit".
+START_AREA_RADIUS_M = 0.10
+
+# Junction detection and matching (SPEC §7).
+# Openings are first seen by the side IR sensors before the robot reaches the
+# middle of the crossing, so it drives this far on before mapping and turning.
+JUNCTION_CENTRE_OFFSET_M = 0.08
+# After leaving a junction the old openings are still visible for a moment;
+# no new junction is detected until the robot has driven at least this far.
+JUNCTION_MIN_SPACING_M = 0.15
+# Two junction sightings closer than this are treated as the same junction.
+JUNCTION_MATCH_RADIUS_M = 0.10
+
+# Survivor detection by camera (SPEC §1). The camera image is BGRA, 0-255.
+RED_MIN_VALUE = 120  # red channel must be at least this bright
+RED_MARGIN = 60  # red must exceed green and blue by this much
+SURVIVOR_MIN_AREA_PX = 12  # smaller red blobs are treated as noise
+# Calibration constant of the area model area_px = K / distance_m**2.
+# Placeholder; measure the blob area of a survivor at a known distance.
+SURVIVOR_AREA_COEFF_PX_M2 = 4.0
+SURVIVOR_REPORT_DIST_M = 0.15  # "found" only when this close (SPEC §1)
+SURVIVOR_SAME_RADIUS_M = 0.15  # sightings closer than this are one survivor
+
+# Hazard handling: how far to back away from a dark floor patch.
+HAZARD_REVERSE_M = 0.06
+
+# Give-way: how long the lower-priority robot waits before turning around.
+GIVE_WAY_TIMEOUT_S = 5.0
+
+# LED flash when a survivor is reported.
+REPORT_FLASH_DURATION_S = 1.0
+REPORT_FLASH_PERIOD_S = 0.2
+
+# Radio (SPEC §5). TODO(§14): confirm device names and channel.
+EMITTER_NAME = "emitter"
+RECEIVER_NAME = "receiver"
+RADIO_CHANNEL = 1
+MESSAGE_VERSION = 1
+
+# Camera and LEDs (SPEC §5). TODO(§14): confirm names; the e-puck ring LEDs
+# are led0..led7 in Webots R2025a.
+CAMERA_NAME = "camera"
+LED_NAMES = tuple(f"led{i}" for i in range(8))
+
+# Logging (SPEC §8). Run metadata is set per experiment.
+LOG_EVERY_N_STEPS = 5
+RUN_ID = "dev"
+SETUP = "T2"
+LAYOUT = "maze_test"
+SEED = 0
