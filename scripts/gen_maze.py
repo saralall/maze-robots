@@ -4,13 +4,17 @@ Purpose: the team designs mazes as ASCII drawings (easy to review in Git and to
 change) and this script turns them into world files, so nobody has to place
 walls by hand in the Webots GUI.
 
-Devices used: none. This is an offline tool and never runs inside Webots.
+Devices used: none itself. The generated e-pucks get ground sensors (gs0-gs2),
+a compass, an emitter and a receiver, plus a Supervisor robot that runs the
+supervisor_logger controller. This script is an offline tool and never runs
+inside Webots.
 
 Layout characters (one character = one square cell, CELL_SIZE_M wide):
 
     #  wall
     .  empty corridor floor
-    S  start / exit cell; the e-puck starts here, facing east (+x)
+    S  start / exit cell of robot 1; the e-puck starts here, facing east (+x)
+    2  optional start cell of robot 2 (next to S); also facing east
     R  survivor (red cylinder, found by the camera)
     H  hazard (black floor patch, found by the floor sensors)
 
@@ -41,7 +45,12 @@ FLOOR_CHAR = "."
 START_CHAR = "S"
 SURVIVOR_CHAR = "R"
 HAZARD_CHAR = "H"
-VALID_CHARS = {WALL_CHAR, FLOOR_CHAR, START_CHAR, SURVIVOR_CHAR, HAZARD_CHAR}
+SECOND_START_CHAR = "2"
+VALID_CHARS = {WALL_CHAR, FLOOR_CHAR, START_CHAR, SECOND_START_CHAR, SURVIVOR_CHAR, HAZARD_CHAR}
+
+# Webots DEF names. The supervisor_logger controller finds the robots by these names.
+ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
+SUPERVISOR_CONTROLLER = "supervisor_logger"
 
 # Same proto URLs as worlds/maze_test.wbt, so every world uses the same Webots version.
 WORLD_HEADER = """#VRML_SIM R2025a utf8
@@ -50,6 +59,7 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puckGroundSensors.proto"
 """
 
 
@@ -85,7 +95,8 @@ def parse_layout(text: str) -> Layout:
 
     Raises:
         ValueError: If the layout is empty, has uneven line lengths, has an unknown
-            character, or does not contain exactly one start cell ``S``.
+            character, does not contain exactly one start cell ``S``, or has more
+            than one second-robot start cell ``2``.
     """
     rows = tuple(line.rstrip() for line in text.strip("\n").splitlines())
     if not rows or not rows[0]:
@@ -99,6 +110,9 @@ def parse_layout(text: str) -> Layout:
     n_starts = sum(row.count(START_CHAR) for row in rows)
     if n_starts != 1:
         raise ValueError(f"layout needs exactly one {START_CHAR!r} start cell, found {n_starts}")
+    n_second = sum(row.count(SECOND_START_CHAR) for row in rows)
+    if n_second > 1:
+        raise ValueError(f"layout may have at most one {SECOND_START_CHAR!r} start cell, found {n_second}")
     return Layout(rows)
 
 
@@ -268,6 +282,46 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
 """
 
 
+def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
+    """Build the Webots text for one e-puck with all sensors the project needs.
+
+    Device names are the Webots defaults (SPEC section 5 is to be updated):
+    ground sensors ``gs0``-``gs2``, ``compass``, ``emitter``, ``receiver``.
+    The controller is left empty until the team has a scout controller.
+
+    Args:
+        layout: The maze, used for coordinates.
+        def_name: Webots DEF name, e.g. "ROBOT_1".
+        row: Start cell row.
+        col: Start cell column.
+
+    Returns:
+        An E-puck node facing east.
+    """
+    x_m, y_m = cell_center_m(layout, row, col)
+    # z is slightly negative, as in maze_test.wbt, so the e-puck settles onto the floor.
+    return f"""DEF {def_name} E-puck {{
+  translation {x_m:.4f} {y_m:.4f} -0.0100
+  controller "<none>"
+  groundSensorsSlot [
+    E-puckGroundSensors {{
+    }}
+  ]
+  turretSlot [
+    Compass {{
+      name "compass"
+    }}
+    Emitter {{
+      name "emitter"
+    }}
+    Receiver {{
+      name "receiver"
+    }}
+  ]
+}}
+"""
+
+
 def build_world(layout: Layout) -> str:
     """Create the full .wbt file text for a layout.
 
@@ -297,10 +351,10 @@ def build_world(layout: Layout) -> str:
     parts += [_wall_node(layout, i, run) for i, run in enumerate(wall_runs(layout))]
     parts += [_survivor_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, SURVIVOR_CHAR))]
     parts += [_hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
-    start_row, start_col = cells_with(layout, START_CHAR)[0]
-    x_m, y_m = cell_center_m(layout, start_row, start_col)
-    # z is slightly negative, as in maze_test.wbt, so the e-puck settles onto the floor.
-    parts.append(f'E-puck {{\n  translation {x_m:.4f} {y_m:.4f} -0.0100\n  controller "<none>"\n}}\n')
+    start_cells = cells_with(layout, START_CHAR) + cells_with(layout, SECOND_START_CHAR)
+    parts += [_epuck_node(layout, name, r, c) for name, (r, c) in zip(ROBOT_DEF_NAMES, start_cells, strict=False)]
+    # The Supervisor is a robot without a body that can read every true position.
+    parts.append(f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n}}\n')
     return "\n".join(parts)
 
 

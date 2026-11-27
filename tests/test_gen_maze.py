@@ -83,3 +83,36 @@ def test_start_cell_position_in_world() -> None:
     x_m, y_m = gen_maze.cell_center_m(layout, 1, 1)
     world = gen_maze.build_world(layout)
     assert f"translation {x_m:.4f} {y_m:.4f} -0.0100" in world
+
+
+TWO_ROBOTS = """
+#####
+#S2.#
+#####
+"""
+
+
+def test_single_robot_world_has_devices_and_supervisor() -> None:
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert world.count("DEF ROBOT_1 E-puck") == 1
+    assert "ROBOT_2" not in world
+    assert world.count("E-puckGroundSensors {") == 1
+    for device in ("compass", "emitter", "receiver"):
+        assert f'name "{device}"' in world
+    assert 'controller "supervisor_logger"' in world
+    assert "supervisor TRUE" in world
+
+
+def test_second_start_cell_adds_second_robot() -> None:
+    layout = gen_maze.parse_layout(TWO_ROBOTS)
+    world = gen_maze.build_world(layout)
+    assert "DEF ROBOT_1 E-puck" in world and "DEF ROBOT_2 E-puck" in world
+    x1, _ = gen_maze.cell_center_m(layout, 1, 1)
+    x2, _ = gen_maze.cell_center_m(layout, 1, 2)
+    assert f"translation {x1:.4f}" in world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
+    assert f"translation {x2:.4f}" in world.split("DEF ROBOT_2")[1]
+
+
+def test_parse_rejects_two_second_starts() -> None:
+    with pytest.raises(ValueError, match="at most one"):
+        gen_maze.parse_layout("#####\n#S22#\n#####")
