@@ -1,8 +1,8 @@
 """Checks that every maze drawing in worlds/layouts/ is solvable and well formed.
 
 Pure Python (no Webots). It guards the SPEC section 4 rules: survivors can be
-reached without driving over a hazard, both robots can start, and the complex
-maze really contains a loop.
+reached without driving over a hazard, survivors never block a corridor, both
+robots can start, and the complex maze really contains a loop.
 """
 
 import sys
@@ -78,8 +78,34 @@ def test_no_unreachable_pockets(path: Path) -> None:
     assert _reachable(cells, start) == cells
 
 
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_survivors_are_in_dead_ends(path: Path) -> None:
+    """A survivor must never stand in a corridor the robots have to drive through.
+
+    The cylinder nearly fills a 25 cm corridor and the front IR sensors see it as
+    a wall, so a survivor on a through-route would cut the maze in two. A hazard
+    counts as a wall here, because the robots turn back at hazards as well.
+    """
+    layout = _load(path)
+    cells = _open_cells(layout, allow_hazard=False)
+    for r, c in gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR):
+        open_neighbours = [n for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)) if n in cells]
+        assert len(open_neighbours) <= 1, f"{path.name}: survivor at {(r, c)} is not in a dead end"
+
+
 def test_complex_layout_has_a_loop() -> None:
-    """In a connected grid graph a cycle exists exactly when edges >= vertices."""
-    cells = _open_cells(_load(LAYOUT_DIR / "maze_c.txt"), allow_hazard=True)
+    """The complex maze must contain a loop the robots can really drive around.
+
+    Hazards count as walls, because the robots never drive over them, so a loop
+    through a hazard would never close junction matching (SPEC section 4).
+    Robot 2's start cell is left out: together with S and the two cells above
+    them it forms a 2 x 2 open square, which is a tiny cycle in every layout.
+    In a connected graph a cycle exists exactly when edges >= vertices, so the
+    count is taken over the part of the maze reachable from S.
+    """
+    layout = _load(LAYOUT_DIR / "maze_c.txt")
+    start = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    second = gen_maze.cells_with(layout, gen_maze.SECOND_START_CHAR)[0]
+    cells = _reachable(_open_cells(layout, allow_hazard=False) - {second}, start)
     edges = sum(((r + 1, c) in cells) + ((r, c + 1) in cells) for r, c in cells)
     assert edges >= len(cells)

@@ -107,7 +107,7 @@ Solid {
 }
 
 Solid {
-  translation 0.0000 0.3750 0.0500
+  translation -0.2500 0.3750 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -116,18 +116,18 @@ Solid {
         metalness 0
       }
       geometry Box {
-        size 1.0000 0.2500 0.1000
+        size 0.5000 0.2500 0.1000
       }
     }
   ]
   name "wall_4"
   boundingObject Box {
-    size 1.0000 0.2500 0.1000
+    size 0.5000 0.2500 0.1000
   }
 }
 
 Solid {
-  translation 0.8750 0.3750 0.0500
+  translation 0.3750 0.3750 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -147,7 +147,7 @@ Solid {
 }
 
 Solid {
-  translation -0.8750 0.1250 0.0500
+  translation 0.8750 0.3750 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -167,7 +167,7 @@ Solid {
 }
 
 Solid {
-  translation 0.8750 0.1250 0.0500
+  translation -0.8750 0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -187,7 +187,27 @@ Solid {
 }
 
 Solid {
-  translation -0.8750 -0.1250 0.0500
+  translation 0.0000 0.1250 0.0500
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.6 0.6 0.6
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 0.5000 0.2500 0.1000
+      }
+    }
+  ]
+  name "wall_8"
+  boundingObject Box {
+    size 0.5000 0.2500 0.1000
+  }
+}
+
+Solid {
+  translation 0.8750 0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -200,34 +220,14 @@ Solid {
       }
     }
   ]
-  name "wall_8"
+  name "wall_9"
   boundingObject Box {
     size 0.2500 0.2500 0.1000
   }
 }
 
 Solid {
-  translation 0.0000 -0.1250 0.0500
-  children [
-    Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
-      }
-      geometry Box {
-        size 1.0000 0.2500 0.1000
-      }
-    }
-  ]
-  name "wall_9"
-  boundingObject Box {
-    size 1.0000 0.2500 0.1000
-  }
-}
-
-Solid {
-  translation 0.8750 -0.1250 0.0500
+  translation -0.8750 -0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -247,7 +247,7 @@ Solid {
 }
 
 Solid {
-  translation -0.8750 -0.3750 0.0500
+  translation -0.3750 -0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -267,7 +267,7 @@ Solid {
 }
 
 Solid {
-  translation 0.8750 -0.3750 0.0500
+  translation 0.2500 -0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -276,18 +276,18 @@ Solid {
         metalness 0
       }
       geometry Box {
-        size 0.2500 0.2500 0.1000
+        size 0.5000 0.2500 0.1000
       }
     }
   ]
   name "wall_12"
   boundingObject Box {
-    size 0.2500 0.2500 0.1000
+    size 0.5000 0.2500 0.1000
   }
 }
 
 Solid {
-  translation -0.8750 -0.6250 0.0500
+  translation 0.8750 -0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -307,7 +307,7 @@ Solid {
 }
 
 Solid {
-  translation 0.3750 -0.6250 0.0500
+  translation -0.8750 -0.3750 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -316,13 +316,93 @@ Solid {
         metalness 0
       }
       geometry Box {
-        size 1.2500 0.2500 0.1000
+        size 0.2500 0.2500 0.1000
       }
     }
   ]
   name "wall_14"
   boundingObject Box {
-    size 1.2500 0.2500 0.1000
+    size 0.2500 0.2500 0.1000
+  }
+}
+
+Solid {
+  translation 0.8750 -0.3750 0.0500
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.6 0.6 0.6
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 0.2500 0.2500 0.1000
+      }
+    }
+  ]
+  name "wall_15"
+  boundingObject Box {
+    size 0.2500 0.2500 0.1000
+  }
+}
+
+Solid {
+  translation -0.8750 -0.6250 0.0500
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.6 0.6 0.6
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 0.2500 0.2500 0.1000
+      }
+    }
+  ]
+  name "wall_16"
+  boundingObject Box {
+    size 0.2500 0.2500 0.1000
+  }
+}
+
+Solid {
+  translation 0.1250 -0.6250 0.0500
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.6 0.6 0.6
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 0.7500 0.2500 0.1000
+      }
+    }
+  ]
+  name "wall_17"
+  boundingObject Box {
+    size 0.7500 0.2500 0.1000
+  }
+}
+
+Solid {
+  translation 0.8750 -0.6250 0.0500
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.6 0.6 0.6
+        roughness 1
+        metalness 0
+      }
+      geometry Box {
+        size 0.2500 0.2500 0.1000
+      }
+    }
+  ]
+  name "wall_18"
+  boundingObject Box {
+    size 0.2500 0.2500 0.1000
   }
 }
 
@@ -340,14 +420,14 @@ Solid {
       }
     }
   ]
-  name "wall_15"
+  name "wall_19"
   boundingObject Box {
     size 2.0000 0.2500 0.1000
   }
 }
 
 Solid {
-  translation -0.3750 0.6250 0.0500
+  translation 0.1250 0.3750 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -369,7 +449,7 @@ Solid {
 }
 
 Solid {
-  translation 0.6250 0.6250 0.0500
+  translation 0.3750 0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -391,7 +471,7 @@ Solid {
 }
 
 Solid {
-  translation -0.1250 0.1250 0.0500
+  translation -0.1250 -0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -413,29 +493,7 @@ Solid {
 }
 
 Solid {
-  translation 0.1250 -0.3750 0.0500
-  children [
-    Shape {
-      appearance PBRAppearance {
-        baseColor 1 0 0
-        roughness 1
-        metalness 0
-      }
-      geometry Cylinder {
-        height 0.1000
-        radius 0.0300
-      }
-    }
-  ]
-  name "survivor_3"
-  boundingObject Cylinder {
-        height 0.1000
-        radius 0.0300
-      }
-}
-
-Solid {
-  translation 0.1250 0.6250 0.0005
+  translation -0.3750 0.1250 0.0005
   children [
     Shape {
       appearance PBRAppearance {
@@ -455,7 +513,7 @@ Solid {
 }
 
 Solid {
-  translation 0.1250 0.1250 0.0005
+  translation 0.6250 -0.6250 0.0005
   children [
     Shape {
       appearance PBRAppearance {
