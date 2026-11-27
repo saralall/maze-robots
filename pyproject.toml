@@ -1,0 +1,36 @@
+[project]
+name = "maze-robots"
+version = "0.1.0"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["numpy>=2.3.5"]
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = false
+
+[dependency-groups]
+analysis = [
+    "ipykernel>=7.4.0",
+    "jupyterlab>=4.6.6",
+    "jupytext>=1.19.7",
+    "matplotlib>=3.11.2",
+    "pandas>=3.1.1",
+    "seaborn>=0.13.2",
+    "tabulate>=0.10.0",
+]
+dev = [
+    "basedpyright>=1.40.2",
+    "pandas-stubs>=3.1.0.261029",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.basedpyright]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"
+extraPaths = [".webots/lib/controller/python"]
