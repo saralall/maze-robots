@@ -18,21 +18,25 @@ SMALL = """
 
 
 def test_parse_accepts_valid_layout() -> None:
+    """A well-formed drawing is parsed with the right number of rows and columns."""
     layout = gen_maze.parse_layout(SMALL)
     assert (layout.n_rows, layout.n_cols) == (4, 5)
 
 
 def test_parse_rejects_unknown_character() -> None:
+    """A character outside the legend is reported, so typos in a layout are caught early."""
     with pytest.raises(ValueError, match="unknown character"):
         gen_maze.parse_layout("###\n#S?\n###")
 
 
 def test_parse_rejects_uneven_rows() -> None:
+    """Rows of different lengths are reported with the row number."""
     with pytest.raises(ValueError, match="row 1"):
         gen_maze.parse_layout("####\n#S.\n####")
 
 
 def test_parse_rejects_missing_or_double_start() -> None:
+    """A layout needs exactly one robot 1 start cell S."""
     with pytest.raises(ValueError, match="found 0"):
         gen_maze.parse_layout("###\n#.#\n###")
     with pytest.raises(ValueError, match="found 2"):
@@ -40,11 +44,13 @@ def test_parse_rejects_missing_or_double_start() -> None:
 
 
 def test_parse_rejects_empty() -> None:
+    """An empty file is rejected instead of producing an empty world."""
     with pytest.raises(ValueError, match="empty"):
         gen_maze.parse_layout("\n\n")
 
 
 def test_wall_runs_merge_neighbours() -> None:
+    """Neighbouring wall cells in a row become one long wall box."""
     layout = gen_maze.parse_layout(SMALL)
     runs = gen_maze.wall_runs(layout)
     assert (0, 0, 4) in runs  # whole top row is one run
@@ -53,6 +59,7 @@ def test_wall_runs_merge_neighbours() -> None:
 
 
 def test_cell_center_is_symmetric_around_origin() -> None:
+    """The maze is centred on the world origin, with row 0 at the north (+y)."""
     layout = gen_maze.parse_layout(SMALL)
     x_nw, y_nw = gen_maze.cell_center_m(layout, 0, 0)
     x_se, y_se = gen_maze.cell_center_m(layout, 3, 4)
@@ -62,6 +69,7 @@ def test_cell_center_is_symmetric_around_origin() -> None:
 
 
 def test_cell_center_spacing_is_one_cell() -> None:
+    """Neighbouring cells are exactly one cell size (25 cm) apart."""
     layout = gen_maze.parse_layout(SMALL)
     x0, _ = gen_maze.cell_center_m(layout, 1, 1)
     x1, _ = gen_maze.cell_center_m(layout, 1, 2)
@@ -69,6 +77,7 @@ def test_cell_center_spacing_is_one_cell() -> None:
 
 
 def test_build_world_contains_expected_nodes() -> None:
+    """The world has one robot, survivor, hazard, the walls and the right floor size."""
     world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
     assert world.startswith("#VRML_SIM R2025a utf8")
     assert world.count("E-puck {") == 1
@@ -81,6 +90,7 @@ def test_build_world_contains_expected_nodes() -> None:
 
 
 def test_start_cell_position_in_world() -> None:
+    """The e-puck is placed at the centre of the S cell."""
     layout = gen_maze.parse_layout(SMALL)
     x_m, y_m = gen_maze.cell_center_m(layout, 1, 1)
     world = gen_maze.build_world(layout)
@@ -95,6 +105,7 @@ TWO_ROBOTS = """
 
 
 def test_single_robot_world_has_devices_and_supervisor() -> None:
+    """A robot gets the extra sensors, no duplicate radio, and the world gets the logger."""
     world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
     assert world.count("DEF ROBOT_1 E-puck") == 1
     assert "ROBOT_2" not in world
@@ -107,6 +118,7 @@ def test_single_robot_world_has_devices_and_supervisor() -> None:
 
 
 def test_second_start_cell_adds_second_robot() -> None:
+    """A '2' cell adds a second robot with a unique name at that cell."""
     layout = gen_maze.parse_layout(TWO_ROBOTS)
     world = gen_maze.build_world(layout)
     assert "DEF ROBOT_1 E-puck" in world and "DEF ROBOT_2 E-puck" in world
@@ -129,6 +141,7 @@ def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
 
 
 def test_exit_sign_is_left_out_without_a_wall_south_of_start() -> None:
+    """Without a wall south of S there is no sign, but the exit tile is still there."""
     world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
     assert 'name "exit_sign"' not in world
     assert 'name "exit_tile"' in world
@@ -142,5 +155,6 @@ def test_floor_is_not_the_default_chequered_floor() -> None:
 
 
 def test_parse_rejects_two_second_starts() -> None:
+    """At most one second-robot start cell is allowed, as there are only two robots."""
     with pytest.raises(ValueError, match="at most one"):
         gen_maze.parse_layout("#####\n#S22#\n#####")

@@ -71,6 +71,8 @@ LETTER_WIDTH_M = 0.05
 LETTER_HEIGHT_M = 0.08
 LETTER_STROKE_M = 0.012
 LETTER_GAP_M = 0.02
+# Letters are this much thicker than the board, so they stick out on both faces.
+LETTER_EXTRA_DEPTH_M = 0.004
 # Start view: from the north, looking south and down at the whole maze, so the
 # exit sign (which faces into the maze, i.e. north) is readable in screenshots.
 VIEW_PITCH_RAD = 0.95  # how far the view looks down; 0 is horizontal
@@ -426,7 +428,7 @@ def _exit_sign_node(layout: Layout, start_row: int, start_col: int, center_x_m: 
     widths = [LETTER_STROKE_M if letter == "I" else LETTER_WIDTH_M for letter in letters]
     letter_x_m = -(sum(widths) + LETTER_GAP_M * (len(letters) - 1)) / 2
     # Letters stick out slightly on both faces of the board, so they are not hidden.
-    letter_depth_m = SIGN_THICKNESS_M + 0.004
+    letter_depth_m = SIGN_THICKNESS_M + LETTER_EXTRA_DEPTH_M
     children = [_box_shape((SIGN_WIDTH_M, SIGN_THICKNESS_M, SIGN_HEIGHT_M), SIGN_COLOR)]
     for letter, width_m in zip(letters, widths, strict=True):
         center_m = letter_x_m + width_m / 2

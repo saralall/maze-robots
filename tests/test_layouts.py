@@ -42,15 +42,18 @@ def _reachable(cells: set[Cell], start: Cell) -> set[Cell]:
 
 
 def _load(path: Path) -> "gen_maze.Layout":
+    """Read and parse one layout file."""
     return gen_maze.parse_layout(path.read_text(encoding="utf-8"))
 
 
 def test_three_final_layouts_exist() -> None:
+    """SPEC section 4 asks for three layouts (simple, medium, complex)."""
     assert len(FINAL_LAYOUTS) >= 3
 
 
 @pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
 def test_counts_match_spec(path: Path) -> None:
+    """Each maze has 3-5 survivors, 2-3 hazards and a second robot (SPEC section 4)."""
     layout = _load(path)
     n_survivors = len(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
     n_hazards = len(gen_maze.cells_with(layout, gen_maze.HAZARD_CHAR))
@@ -72,6 +75,7 @@ def test_everything_reachable_without_hazards(path: Path) -> None:
 
 @pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
 def test_no_unreachable_pockets(path: Path) -> None:
+    """Every open cell can be reached from the start, so no part of the maze is wasted."""
     layout = _load(path)
     start = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
     cells = _open_cells(layout, allow_hazard=True)

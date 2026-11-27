@@ -5,7 +5,8 @@ compare the robots' own estimates against. It never sends anything to the robots
 
 Devices used: none of its own; it is a Supervisor and reads the position and
 orientation of the nodes named ROBOT_1 and ROBOT_2 (DEF names set by
-scripts/gen_maze.py). Untested in Webots.
+scripts/gen_maze.py). Checked in Webots R2025a batch mode: the logged start
+poses match the layouts. Not yet run with moving robots.
 
 Output: results/true_<world name>.csv, appended to if it already exists.
 Logging stops at the run time limit (SPEC section 1); the simulation itself keeps going.
