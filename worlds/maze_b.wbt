@@ -529,7 +529,7 @@ Solid {
 }
 
 Solid {
-  translation -0.6250 0.1250 0.0500
+  translation 0.6250 0.3750 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -551,7 +551,7 @@ Solid {
 }
 
 Solid {
-  translation 0.6250 0.1250 0.0500
+  translation -0.6250 0.1250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
