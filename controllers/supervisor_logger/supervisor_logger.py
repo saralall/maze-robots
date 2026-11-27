@@ -8,6 +8,7 @@ orientation of the nodes named ROBOT_1 and ROBOT_2 (DEF names set by
 scripts/gen_maze.py). Untested in Webots.
 
 Output: results/true_<world name>.csv, appended to if it already exists.
+Logging stops at the run time limit (SPEC section 1); the simulation itself keeps going.
 """
 
 import csv
@@ -22,6 +23,9 @@ TIME_STEP_MS = 32
 # How often a row per robot is written, in simulated seconds. Every step would
 # create very large files; 0.1 s is fine enough to see drift and turns.
 LOG_PERIOD_S = 0.1
+# SPEC section 1: a run ends at the time limit (default 5 simulated minutes).
+# Logging stops there so a run left open, or run in fast mode, can't fill the disk.
+RUN_TIME_LIMIT_S = 300.0
 ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "results"
 
@@ -48,6 +52,9 @@ def main() -> None:
         # robot.step() returns -1 when Webots stops the simulation.
         while supervisor.step(TIME_STEP_MS) != -1:
             t_s = supervisor.getTime()
+            if t_s > RUN_TIME_LIMIT_S:
+                print(f"supervisor_logger: time limit of {RUN_TIME_LIMIT_S:.0f} s reached, logging stopped")
+                break
             if t_s < next_log_s:
                 continue
             next_log_s = t_s + LOG_PERIOD_S
