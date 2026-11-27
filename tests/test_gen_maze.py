@@ -110,6 +110,8 @@ def test_second_start_cell_adds_second_robot() -> None:
     layout = gen_maze.parse_layout(TWO_ROBOTS)
     world = gen_maze.build_world(layout)
     assert "DEF ROBOT_1 E-puck" in world and "DEF ROBOT_2 E-puck" in world
+    # Webots requires unique robot names.
+    assert 'name "robot_1"' in world and 'name "robot_2"' in world
     x1, _ = gen_maze.cell_center_m(layout, 1, 1)
     x2, _ = gen_maze.cell_center_m(layout, 1, 2)
     assert f"translation {x1:.4f}" in world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]

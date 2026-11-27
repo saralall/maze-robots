@@ -290,6 +290,8 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
     the E-puck PROTO (channel 1), so they are not added again: a second device
     with the same name would make ``getDevice()`` ambiguous.
     The controller is left empty until the team has a scout controller.
+    Each robot also gets a unique name (e.g. "robot_1"), because Webots requires
+    robot names to be unique and both would otherwise be called "e-puck".
 
     Args:
         layout: The maze, used for coordinates.
@@ -304,6 +306,7 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
     # z is slightly negative, as in maze_test.wbt, so the e-puck settles onto the floor.
     return f"""DEF {def_name} E-puck {{
   translation {x_m:.4f} {y_m:.4f} -0.0100
+  name "{def_name.lower()}"
   controller "<none>"
   groundSensorsSlot [
     E-puckGroundSensors {{
