@@ -118,6 +118,29 @@ def test_second_start_cell_adds_second_robot() -> None:
     assert f"translation {x2:.4f}" in world.split("DEF ROBOT_2")[1]
 
 
+def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
+    """The decorations must have no bounding object, so no sensor can detect them."""
+    world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
+    for name in ("exit_tile", "exit_sign"):
+        node = world.split(f'name "{name}"')[0].rsplit("Solid {", 1)[1]
+        assert "boundingObject" not in node
+    # The tile spans both start cells (two cells wide, one cell deep).
+    assert f"size {2 * gen_maze.CELL_SIZE_M:.4f} {gen_maze.CELL_SIZE_M:.4f}" in world
+
+
+def test_exit_sign_is_left_out_without_a_wall_south_of_start() -> None:
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert 'name "exit_sign"' not in world
+    assert 'name "exit_tile"' in world
+
+
+def test_floor_is_not_the_default_chequered_floor() -> None:
+    """Dark chequered squares could look like hazards to the floor sensors."""
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert f'type "{gen_maze.FLOOR_PARQUET_TYPE}"' in world
+    assert gen_maze.FLOOR_PARQUET_TYPE != "chequered"
+
+
 def test_parse_rejects_two_second_starts() -> None:
     with pytest.raises(ValueError, match="at most one"):
         gen_maze.parse_layout("#####\n#S22#\n#####")

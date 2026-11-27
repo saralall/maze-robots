@@ -9,6 +9,10 @@ and a compass (their built-in emitter and receiver are kept), plus a Supervisor 
 supervisor_logger controller. This script is an offline tool and never runs
 inside Webots.
 
+Looks: a light parquet floor, light plaster walls, a pale green start/exit tile
+and a green "EXIT" sign. The colours are limited by the sensors; see the
+"Looks" constants below for the reasons.
+
 Layout characters (one character = one square cell, CELL_SIZE_M wide):
 
     #  wall
@@ -22,6 +26,7 @@ Usage:
     uv run python scripts/gen_maze.py worlds/layouts/test_corridor.txt worlds/test_corridor.wbt
 """
 
+import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +44,37 @@ SURVIVOR_HEIGHT_M = 0.1
 HAZARD_THICKNESS_M = 0.001
 # SPEC section 3 default time step.
 TIME_STEP_MS = 32
+
+# --- Looks (colours are RGB from 0 to 1) --------------------------------------
+# The sensors put limits on every colour choice:
+# - The floor must stay light and plain. The floor sensors tell a hazard from the
+#   floor by brightness, so the Webots default chequered floor (with dark squares)
+#   could look like a hazard. "light strip" is a light wooden parquet.
+# - Walls stay light and not red: the e-puck's infra-red sensors respond more
+#   strongly to light and red surfaces, and red is reserved for survivors (camera).
+FLOOR_PARQUET_TYPE = "light strip"
+FLOOR_TEXTURE_SIZE_M = 0.5
+WALL_COLOR = (0.85, 0.82, 0.76)  # light warm plaster
+# Start/exit tile under the robots: pale green, purely visual. It has no bounding
+# object, so the floor sensors' rays pass through it and still see the floor.
+EXIT_TILE_COLOR = (0.7, 0.9, 0.7)
+EXIT_TILE_HEIGHT_M = 0.0005  # just above the floor, so it does not flicker with it
+# "EXIT" sign standing on the wall just south of the start cell. It is above the
+# IR sensors' reach (they look sideways at about 2 cm height) and has no bounding
+# object, so the robots cannot detect it or bump into it.
+SIGN_WIDTH_M = 0.3
+SIGN_HEIGHT_M = 0.12
+SIGN_THICKNESS_M = 0.01
+SIGN_COLOR = (0.0, 0.55, 0.25)  # emergency-exit green
+LETTER_COLOR = (1.0, 1.0, 1.0)
+LETTER_WIDTH_M = 0.05
+LETTER_HEIGHT_M = 0.08
+LETTER_STROKE_M = 0.012
+LETTER_GAP_M = 0.02
+# Start view: from the north, looking south and down at the whole maze, so the
+# exit sign (which faces into the maze, i.e. north) is readable in screenshots.
+VIEW_PITCH_RAD = 0.95  # how far the view looks down; 0 is horizontal
+VIEW_DISTANCE_FACTOR = 1.35  # camera distance from the maze centre / maze size
 
 WALL_CHAR = "#"
 FLOOR_CHAR = "."
@@ -60,6 +96,8 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puckGroundSensors.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Parquetry.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Roughcast.proto"
 """
 
 
@@ -177,6 +215,35 @@ def cells_with(layout: Layout, char: str) -> list[tuple[int, int]]:
     ]
 
 
+def _rgb(color: tuple[float, float, float]) -> str:
+    """Format an RGB colour for a Webots file.
+
+    Args:
+        color: Red, green and blue, each from 0 to 1.
+
+    Returns:
+        The three numbers separated by spaces, e.g. "0.85 0.82 0.76".
+    """
+    return " ".join(f"{channel:g}" for channel in color)
+
+
+def _box_shape(size_m: tuple[float, float, float], color: tuple[float, float, float]) -> str:
+    """Build a plain, matt coloured box shape (no bounding object).
+
+    Args:
+        size_m: Box size along x, y and z in metres.
+        color: RGB colour, each channel from 0 to 1.
+
+    Returns:
+        A Webots Shape node.
+    """
+    size = " ".join(f"{length:.4f}" for length in size_m)
+    return (
+        f"Shape {{ appearance PBRAppearance {{ baseColor {_rgb(color)} roughness 1 metalness 0 }} "
+        f"geometry Box {{ size {size} }} }}"
+    )
+
+
 def _wall_node(layout: Layout, index: int, run: tuple[int, int, int]) -> str:
     """Build the Webots text for one wall run.
 
@@ -189,16 +256,20 @@ def _wall_node(layout: Layout, index: int, run: tuple[int, int, int]) -> str:
         A Solid node with a box shape and the same box as bounding object.
     """
     row, first_col, last_col = run
+    n_cells = last_col - first_col + 1
     x_m, y_m = cell_center_m(layout, row, (first_col + last_col) / 2)
-    size = f"{(last_col - first_col + 1) * CELL_SIZE_M:.4f} {CELL_SIZE_M:.4f} {WALL_HEIGHT_M:.4f}"
+    size = f"{n_cells * CELL_SIZE_M:.4f} {CELL_SIZE_M:.4f} {WALL_HEIGHT_M:.4f}"
+    # A box stretches its texture over each whole face, so the texture is
+    # repeated once per cell to keep the plaster grain the same on every wall.
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {WALL_HEIGHT_M / 2:.4f}
   children [
     Shape {{
-      appearance PBRAppearance {{
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {{
+        colorOverride {_rgb(WALL_COLOR)}
+        textureTransform TextureTransform {{
+          scale {n_cells} 1
+        }}
       }}
       geometry Box {{
         size {size}
@@ -281,6 +352,134 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
 """
 
 
+def _exit_tile_node(layout: Layout, start_cells: list[tuple[int, int]]) -> str:
+    """Build the pale green floor tile that marks the start/exit area.
+
+    Args:
+        layout: The maze, used for coordinates.
+        start_cells: (row, col) of every robot start cell; the tile covers all of them.
+
+    Returns:
+        A Solid node without a bounding object (visual only, invisible to sensors).
+    """
+    rows = [r for r, _ in start_cells]
+    cols = [c for _, c in start_cells]
+    x_m, y_m = cell_center_m(layout, (min(rows) + max(rows)) / 2, (min(cols) + max(cols)) / 2)
+    size_m = (
+        (max(cols) - min(cols) + 1) * CELL_SIZE_M,
+        (max(rows) - min(rows) + 1) * CELL_SIZE_M,
+        EXIT_TILE_HEIGHT_M,
+    )
+    return f"""Solid {{
+  translation {x_m:.4f} {y_m:.4f} {EXIT_TILE_HEIGHT_M / 2:.4f}
+  children [
+    {_box_shape(size_m, EXIT_TILE_COLOR)}
+  ]
+  name "exit_tile"
+}}
+"""
+
+
+def _letter_strokes(letter: str) -> list[tuple[float, float, float, float, float]]:
+    """Describe one sign letter as a few straight bars.
+
+    Webots has no text node, so each letter is drawn from thin boxes.
+
+    Args:
+        letter: One of "E", "X", "I", "T".
+
+    Returns:
+        One (centre_x_m, centre_z_m, width_m, height_m, angle_rad) tuple per bar,
+        relative to the letter's centre; angle tilts the bar within the sign.
+    """
+    w, h, s = LETTER_WIDTH_M, LETTER_HEIGHT_M, LETTER_STROKE_M
+    top, bottom, left = h / 2 - s / 2, -h / 2 + s / 2, -w / 2 + s / 2
+    # The two bars of the X run corner to corner of the letter box.
+    diagonal, slope = math.hypot(w, h) - s, math.atan2(h, w)
+    strokes = {
+        "E": [(left, 0.0, s, h, 0.0), (0.0, top, w, s, 0.0), (0.0, 0.0, w, s, 0.0), (0.0, bottom, w, s, 0.0)],
+        "X": [(0.0, 0.0, diagonal, s, slope), (0.0, 0.0, diagonal, s, -slope)],
+        "I": [(0.0, 0.0, s, h, 0.0)],
+        "T": [(0.0, top, w, s, 0.0), (0.0, 0.0, s, h, 0.0)],
+    }
+    return strokes[letter]
+
+
+def _exit_sign_node(layout: Layout, start_row: int, start_col: int, center_x_m: float) -> str:
+    """Build a green "EXIT" sign on top of the wall just south of the start cell.
+
+    Args:
+        layout: The maze, used for coordinates.
+        start_row: Row of robot 1's start cell.
+        start_col: Column of robot 1's start cell.
+        center_x_m: World x of the sign centre in metres (middle of the start area).
+
+    Returns:
+        A Solid node without a bounding object, facing north into the maze, or an
+        empty string if the cell south of the start cell is not a wall (the sign
+        is only decoration, so a layout without a place for it is still valid).
+    """
+    if start_row + 1 >= layout.n_rows or layout.rows[start_row + 1][start_col] != WALL_CHAR:
+        return ""
+    _, y_m = cell_center_m(layout, start_row + 1, start_col)
+    letters = "EXIT"
+    widths = [LETTER_STROKE_M if letter == "I" else LETTER_WIDTH_M for letter in letters]
+    letter_x_m = -(sum(widths) + LETTER_GAP_M * (len(letters) - 1)) / 2
+    # Letters stick out slightly on both faces of the board, so they are not hidden.
+    letter_depth_m = SIGN_THICKNESS_M + 0.004
+    children = [_box_shape((SIGN_WIDTH_M, SIGN_THICKNESS_M, SIGN_HEIGHT_M), SIGN_COLOR)]
+    for letter, width_m in zip(letters, widths, strict=True):
+        center_m = letter_x_m + width_m / 2
+        for x_m, z_m, bar_w_m, bar_h_m, angle_rad in _letter_strokes(letter):
+            bar = _box_shape((bar_w_m, letter_depth_m, bar_h_m), LETTER_COLOR)
+            children.append(
+                f"Pose {{ translation {center_m + x_m:.4f} 0 {z_m:.4f} rotation 0 1 0 {angle_rad:.4f} children [ {bar} ] }}"
+            )
+        letter_x_m += width_m + LETTER_GAP_M
+    body = "\n    ".join(children)
+    # Rotating by pi about z turns the sign's front to face north (+y), and makes
+    # the sign's local +x point west, which is "to the right" for a reader there.
+    return f"""Solid {{
+  translation {center_x_m:.4f} {y_m:.4f} {WALL_HEIGHT_M + SIGN_HEIGHT_M / 2:.4f}
+  rotation 0 0 1 {math.pi:.4f}
+  children [
+    {body}
+  ]
+  name "exit_sign"
+}}
+"""
+
+
+def _viewpoint_node(layout: Layout) -> str:
+    """Build the start camera view: from the north, looking south and down at the maze.
+
+    Webots stores an orientation as a rotation axis and angle. The view is a turn
+    of -90 degrees about the vertical z axis (to face south), followed by a tilt
+    of VIEW_PITCH_RAD about the camera's own sideways y axis (to look down).
+    Multiplying the two quaternions gives the combined rotation.
+
+    Args:
+        layout: The maze, used for its size.
+
+    Returns:
+        A Viewpoint node.
+    """
+    yaw_rad, pitch_rad = -math.pi / 2, VIEW_PITCH_RAD
+    w = math.cos(yaw_rad / 2) * math.cos(pitch_rad / 2)
+    axis = (
+        -math.sin(yaw_rad / 2) * math.sin(pitch_rad / 2),
+        math.cos(yaw_rad / 2) * math.sin(pitch_rad / 2),
+        math.sin(yaw_rad / 2) * math.cos(pitch_rad / 2),
+    )
+    norm = math.sqrt(sum(a * a for a in axis))
+    angle_rad = 2 * math.acos(w)
+    # Step back from the maze centre against the viewing direction (south, down).
+    distance_m = VIEW_DISTANCE_FACTOR * max(layout.n_cols, layout.n_rows) * CELL_SIZE_M
+    y_m, z_m = distance_m * math.cos(pitch_rad), distance_m * math.sin(pitch_rad)
+    orientation = " ".join(f"{a / norm:.6f}" for a in axis)
+    return f"Viewpoint {{\n  orientation {orientation} {angle_rad:.6f}\n  position 0 {y_m:.4f} {z_m:.4f}\n}}\n"
+
+
 def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
     """Build the Webots text for one e-puck with all sensors the project needs.
 
@@ -332,25 +531,28 @@ def build_world(layout: Layout) -> str:
     """
     width_m = layout.n_cols * CELL_SIZE_M
     depth_m = layout.n_rows * CELL_SIZE_M
-    # Same tilted view as worlds/maze_test.wbt (a 1 m arena), scaled to the maze size.
-    scale = max(width_m, depth_m)
     parts = [
         WORLD_HEADER,
         f"WorldInfo {{\n  basicTimeStep {TIME_STEP_MS}\n}}\n",
-        (
-            "Viewpoint {\n"
-            "  orientation -0.3047842660317909 0.3017532374024159 0.9033557078452671 1.6822079589736338\n"
-            f"  position {-0.0197 * scale:.4f} {-0.8051 * scale:.4f} {0.6386 * scale:.4f}\n"
-            "}\n"
-        ),
+        _viewpoint_node(layout),
         "TexturedBackground {\n}\n",
         "TexturedBackgroundLight {\n}\n",
-        f"RectangleArena {{\n  floorSize {width_m:.4f} {depth_m:.4f}\n  wallHeight {WALL_HEIGHT_M:.4f}\n}}\n",
+        (
+            f"RectangleArena {{\n  floorSize {width_m:.4f} {depth_m:.4f}\n"
+            f"  floorTileSize {FLOOR_TEXTURE_SIZE_M:.4f} {FLOOR_TEXTURE_SIZE_M:.4f}\n"
+            f'  floorAppearance Parquetry {{\n    type "{FLOOR_PARQUET_TYPE}"\n  }}\n'
+            f"  wallHeight {WALL_HEIGHT_M:.4f}\n}}\n"
+        ),
     ]
     parts += [_wall_node(layout, i, run) for i, run in enumerate(wall_runs(layout))]
     parts += [_survivor_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, SURVIVOR_CHAR))]
     parts += [_hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
     start_cells = cells_with(layout, START_CHAR) + cells_with(layout, SECOND_START_CHAR)
+    parts.append(_exit_tile_node(layout, start_cells))
+    start_x_m = sum(cell_center_m(layout, r, c)[0] for r, c in start_cells) / len(start_cells)
+    sign = _exit_sign_node(layout, *start_cells[0], start_x_m)
+    if sign:
+        parts.append(sign)
     parts += [_epuck_node(layout, name, r, c) for name, (r, c) in zip(ROBOT_DEF_NAMES, start_cells, strict=False)]
     # The Supervisor is a robot without a body that can read every true position.
     parts.append(f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n}}\n')

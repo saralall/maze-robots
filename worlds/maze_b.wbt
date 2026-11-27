@@ -5,14 +5,16 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puckGroundSensors.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Parquetry.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Roughcast.proto"
 
 WorldInfo {
   basicTimeStep 32
 }
 
 Viewpoint {
-  orientation -0.3047842660317909 0.3017532374024159 0.9033557078452671 1.6822079589736338
-  position -0.0394 -1.6102 1.2772
+  orientation 0.415907 0.415907 -0.808729 1.781511
+  position 0 1.5705 2.1962
 }
 
 TexturedBackground {
@@ -23,6 +25,10 @@ TexturedBackgroundLight {
 
 RectangleArena {
   floorSize 2.0000 2.0000
+  floorTileSize 0.5000 0.5000
+  floorAppearance Parquetry {
+    type "light strip"
+  }
   wallHeight 0.1000
 }
 
@@ -30,10 +36,11 @@ Solid {
   translation 0.0000 0.8750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 8 1
+        }
       }
       geometry Box {
         size 2.0000 0.2500 0.1000
@@ -50,10 +57,11 @@ Solid {
   translation -0.7500 0.6250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 2 1
+        }
       }
       geometry Box {
         size 0.5000 0.2500 0.1000
@@ -70,10 +78,11 @@ Solid {
   translation -0.1250 0.6250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -90,10 +99,11 @@ Solid {
   translation 0.3750 0.6250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -110,10 +120,11 @@ Solid {
   translation 0.8750 0.6250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -130,10 +141,11 @@ Solid {
   translation -0.7500 0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 2 1
+        }
       }
       geometry Box {
         size 0.5000 0.2500 0.1000
@@ -150,10 +162,11 @@ Solid {
   translation -0.1250 0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -170,10 +183,11 @@ Solid {
   translation 0.3750 0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -190,10 +204,11 @@ Solid {
   translation 0.8750 0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -210,10 +225,11 @@ Solid {
   translation -0.8750 0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -230,10 +246,11 @@ Solid {
   translation -0.1250 0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -250,10 +267,11 @@ Solid {
   translation 0.3750 0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -270,10 +288,11 @@ Solid {
   translation 0.8750 0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -290,10 +309,11 @@ Solid {
   translation -0.7500 -0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 2 1
+        }
       }
       geometry Box {
         size 0.5000 0.2500 0.1000
@@ -310,10 +330,11 @@ Solid {
   translation -0.1250 -0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -330,10 +351,11 @@ Solid {
   translation 0.3750 -0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -350,10 +372,11 @@ Solid {
   translation 0.8750 -0.1250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -370,10 +393,11 @@ Solid {
   translation -0.7500 -0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 2 1
+        }
       }
       geometry Box {
         size 0.5000 0.2500 0.1000
@@ -390,10 +414,11 @@ Solid {
   translation -0.1250 -0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -410,10 +435,11 @@ Solid {
   translation 0.3750 -0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -430,10 +456,11 @@ Solid {
   translation 0.8750 -0.3750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -450,10 +477,11 @@ Solid {
   translation -0.8750 -0.6250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -470,10 +498,11 @@ Solid {
   translation 0.8750 -0.6250 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 1 1
+        }
       }
       geometry Box {
         size 0.2500 0.2500 0.1000
@@ -490,10 +519,11 @@ Solid {
   translation 0.0000 -0.8750 0.0500
   children [
     Shape {
-      appearance PBRAppearance {
-        baseColor 0.6 0.6 0.6
-        roughness 1
-        metalness 0
+      appearance Roughcast {
+        colorOverride 0.85 0.82 0.76
+        textureTransform TextureTransform {
+          scale 8 1
+        }
       }
       geometry Box {
         size 2.0000 0.2500 0.1000
@@ -610,6 +640,32 @@ Solid {
   boundingObject Box {
     size 0.2500 0.2500 0.0010
   }
+}
+
+Solid {
+  translation -0.5000 -0.6250 0.0003
+  children [
+    Shape { appearance PBRAppearance { baseColor 0.7 0.9 0.7 roughness 1 metalness 0 } geometry Box { size 0.5000 0.2500 0.0005 } }
+  ]
+  name "exit_tile"
+}
+
+Solid {
+  translation -0.5000 -0.8750 0.1600
+  rotation 0 0 1 3.1416
+  children [
+    Shape { appearance PBRAppearance { baseColor 0 0.55 0.25 roughness 1 metalness 0 } geometry Box { size 0.3000 0.0100 0.1200 } }
+    Pose { translation -0.1050 0 0.0000 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0120 0.0140 0.0800 } } ] }
+    Pose { translation -0.0860 0 0.0340 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0500 0.0140 0.0120 } } ] }
+    Pose { translation -0.0860 0 0.0000 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0500 0.0140 0.0120 } } ] }
+    Pose { translation -0.0860 0 -0.0340 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0500 0.0140 0.0120 } } ] }
+    Pose { translation -0.0160 0 0.0000 rotation 0 1 0 1.0122 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0823 0.0140 0.0120 } } ] }
+    Pose { translation -0.0160 0 0.0000 rotation 0 1 0 -1.0122 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0823 0.0140 0.0120 } } ] }
+    Pose { translation 0.0350 0 0.0000 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0120 0.0140 0.0800 } } ] }
+    Pose { translation 0.0860 0 0.0340 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0500 0.0140 0.0120 } } ] }
+    Pose { translation 0.0860 0 0.0000 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0120 0.0140 0.0800 } } ] }
+  ]
+  name "exit_sign"
 }
 
 DEF ROBOT_1 E-puck {
