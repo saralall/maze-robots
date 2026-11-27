@@ -138,23 +138,23 @@ Solid {
 }
 
 Solid {
-  translation -0.7500 0.3750 0.0500
+  translation -0.8750 0.3750 0.0500
   children [
     Shape {
       appearance Roughcast {
         colorOverride 0.85 0.82 0.76
         textureTransform TextureTransform {
-          scale 2 1
+          scale 1 1
         }
       }
       geometry Box {
-        size 0.5000 0.2500 0.1000
+        size 0.2500 0.2500 0.1000
       }
     }
   ]
   name "wall_5"
   boundingObject Box {
-    size 0.5000 0.2500 0.1000
+    size 0.2500 0.2500 0.1000
   }
 }
 
@@ -559,7 +559,7 @@ Solid {
 }
 
 Solid {
-  translation 0.6250 0.3750 0.0500
+  translation 0.6250 0.6250 0.0500
   children [
     Shape {
       appearance PBRAppearance {
@@ -623,7 +623,7 @@ Solid {
 }
 
 Solid {
-  translation 0.6250 0.6250 0.0005
+  translation -0.6250 0.3750 0.0005
   children [
     Shape {
       appearance PBRAppearance {

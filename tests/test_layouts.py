@@ -97,6 +97,22 @@ def test_survivors_are_in_dead_ends(path: Path) -> None:
         assert len(open_neighbours) <= 1, f"{path.name}: survivor at {(r, c)} is not in a dead end"
 
 
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_every_hazard_can_be_met(path: Path) -> None:
+    """Every hazard must be next to a cell the robots can reach, so it really tests avoidance.
+
+    Robots turn back at survivors as well as at hazards, so both count as walls.
+    A hazard hidden behind a survivor would never be driven towards.
+    """
+    layout = _load(path)
+    start = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    drivable = _open_cells(layout, allow_hazard=False) - set(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
+    reachable = _reachable(drivable, start)
+    for r, c in gen_maze.cells_with(layout, gen_maze.HAZARD_CHAR):
+        neighbours = {(r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)}
+        assert neighbours & reachable, f"{path.name}: hazard at {(r, c)} can never be reached"
+
+
 def test_complex_layout_has_a_loop() -> None:
     """The complex maze must contain a loop the robots can really drive around.
 
