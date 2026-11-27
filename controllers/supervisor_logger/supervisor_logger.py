@@ -1,0 +1,60 @@
+"""Supervisor controller that logs the true pose of every robot to a CSV file.
+
+Purpose: gives the experiments (SPEC section 11, T4 and T5) the ground truth to
+compare the robots' own estimates against. It never sends anything to the robots.
+
+Devices used: none of its own; it is a Supervisor and reads the position and
+orientation of the nodes named ROBOT_1 and ROBOT_2 (DEF names set by
+scripts/gen_maze.py). Untested in Webots.
+
+Output: results/true_<world name>.csv, appended to if it already exists.
+"""
+
+import csv
+import time
+from pathlib import Path
+
+from controller import Supervisor  # pyright: ignore[reportMissingImports]  # ships with Webots
+from log_rows import CSV_COLUMNS, make_row
+
+# Time step of the simulation in milliseconds (SPEC section 3 default).
+TIME_STEP_MS = 32
+# How often a row per robot is written, in simulated seconds. Every step would
+# create very large files; 0.1 s is fine enough to see drift and turns.
+LOG_PERIOD_S = 0.1
+ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
+RESULTS_DIR = Path(__file__).resolve().parents[2] / "results"
+
+
+def main() -> None:
+    """Run the logging loop until the simulation ends."""
+    supervisor = Supervisor()
+    world_name = Path(supervisor.getWorldPath()).stem
+    # Wall-clock start time makes the run id unique between repeated runs of one world.
+    run_id = f"{world_name}-{time.strftime('%Y%m%d-%H%M%S')}"
+
+    # A world may contain only one robot, so keep just the DEF names that exist.
+    nodes = {name: supervisor.getFromDef(name) for name in ROBOT_DEF_NAMES}
+    nodes = {name: node for name, node in nodes.items() if node is not None}
+
+    RESULTS_DIR.mkdir(exist_ok=True)
+    out_path = RESULTS_DIR / f"true_{world_name}.csv"
+    is_new_file = not out_path.exists()
+    with out_path.open("a", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        if is_new_file:
+            writer.writerow(CSV_COLUMNS)
+        next_log_s = 0.0
+        # robot.step() returns -1 when Webots stops the simulation.
+        while supervisor.step(TIME_STEP_MS) != -1:
+            t_s = supervisor.getTime()
+            if t_s < next_log_s:
+                continue
+            next_log_s = t_s + LOG_PERIOD_S
+            for name, node in nodes.items():
+                writer.writerow(make_row(run_id, t_s, name, node.getPosition(), node.getOrientation()))
+            file.flush()  # so a crash or a stopped run still leaves usable data
+
+
+if __name__ == "__main__":
+    main()
