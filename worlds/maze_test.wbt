@@ -1,0 +1,26 @@
+#VRML_SIM R2025a utf8
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/RectangleArena.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/gctronic/e-puck/protos/E-puck.proto"
+
+WorldInfo {
+}
+Viewpoint {
+  orientation -0.3047842660317909 0.3017532374024159 0.9033557078452671 1.6822079589736338
+  position -0.01970067062751007 -0.8050693112124137 0.6386443647678693
+}
+TexturedBackground {
+}
+TexturedBackgroundLight {
+}
+RectangleArena {
+}
+E-puck {
+  hidden linearVelocity_0 0 0 -0.31392000000000003
+  hidden linearVelocity_1 0 0 -0.31392000000000003
+  hidden linearVelocity_2 0 0 -0.31392000000000003
+  translation 0 0 -0.010045440000000001
+  controller "check_python"
+}

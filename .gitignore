@@ -1,3 +1,12 @@
+worlds/.*.wbproj
+worlds/.*.png
+worlds/.*.jpg
+.webots
+
+AGENTS.md
+CLAUDE.md
+SPEC.md
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
