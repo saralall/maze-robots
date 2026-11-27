@@ -348,7 +348,6 @@ Solid {
 
 Solid {
   translation -0.3750 0.6250 0.0500
-  rotation 1 0 0 1.5708
   children [
     Shape {
       appearance PBRAppearance {
@@ -371,7 +370,6 @@ Solid {
 
 Solid {
   translation 0.6250 0.6250 0.0500
-  rotation 1 0 0 1.5708
   children [
     Shape {
       appearance PBRAppearance {
@@ -394,7 +392,6 @@ Solid {
 
 Solid {
   translation -0.1250 0.1250 0.0500
-  rotation 1 0 0 1.5708
   children [
     Shape {
       appearance PBRAppearance {
@@ -417,7 +414,6 @@ Solid {
 
 Solid {
   translation 0.1250 -0.3750 0.0500
-  rotation 1 0 0 1.5708
   children [
     Shape {
       appearance PBRAppearance {
@@ -489,12 +485,6 @@ DEF ROBOT_1 E-puck {
     Compass {
       name "compass"
     }
-    Emitter {
-      name "emitter"
-    }
-    Receiver {
-      name "receiver"
-    }
   ]
 }
 
@@ -508,12 +498,6 @@ DEF ROBOT_2 E-puck {
   turretSlot [
     Compass {
       name "compass"
-    }
-    Emitter {
-      name "emitter"
-    }
-    Receiver {
-      name "receiver"
     }
   ]
 }

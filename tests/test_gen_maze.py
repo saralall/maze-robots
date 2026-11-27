@@ -73,6 +73,8 @@ def test_build_world_contains_expected_nodes() -> None:
     assert world.startswith("#VRML_SIM R2025a utf8")
     assert world.count("E-puck {") == 1
     assert world.count('name "survivor_') == 1
+    # Since Webots R2022a a Cylinder already stands along z, so no rotation is needed.
+    assert "rotation 1 0 0" not in world
     assert world.count('name "hazard_') == 1
     assert 'name "wall_0"' in world
     assert "floorSize 1.2500 1.0000" in world
@@ -97,8 +99,9 @@ def test_single_robot_world_has_devices_and_supervisor() -> None:
     assert world.count("DEF ROBOT_1 E-puck") == 1
     assert "ROBOT_2" not in world
     assert world.count("E-puckGroundSensors {") == 1
-    for device in ("compass", "emitter", "receiver"):
-        assert f'name "{device}"' in world
+    assert 'name "compass"' in world
+    # Emitter and receiver are built into the E-puck PROTO; adding them again would duplicate names.
+    assert "Emitter {" not in world and "Receiver {" not in world
     assert 'controller "supervisor_logger"' in world
     assert "supervisor TRUE" in world
 

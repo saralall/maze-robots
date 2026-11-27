@@ -4,8 +4,8 @@ Purpose: the team designs mazes as ASCII drawings (easy to review in Git and to
 change) and this script turns them into world files, so nobody has to place
 walls by hand in the Webots GUI.
 
-Devices used: none itself. The generated e-pucks get ground sensors (gs0-gs2),
-a compass, an emitter and a receiver, plus a Supervisor robot that runs the
+Devices used: none itself. The generated e-pucks get ground sensors (gs0-gs2)
+and a compass (their built-in emitter and receiver are kept), plus a Supervisor robot that runs the
 supervisor_logger controller. This script is an offline tool and never runs
 inside Webots.
 
@@ -229,7 +229,6 @@ def _survivor_node(layout: Layout, index: int, row: int, col: int) -> str:
     geometry = f"Cylinder {{\n        height {SURVIVOR_HEIGHT_M:.4f}\n        radius {SURVIVOR_RADIUS_M:.4f}\n      }}"
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {SURVIVOR_HEIGHT_M / 2:.4f}
-  rotation 1 0 0 1.5708
   children [
     Shape {{
       appearance PBRAppearance {{
@@ -286,7 +285,10 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
     """Build the Webots text for one e-puck with all sensors the project needs.
 
     Device names are the Webots defaults (SPEC section 5 is to be updated):
-    ground sensors ``gs0``-``gs2``, ``compass``, ``emitter``, ``receiver``.
+    ground sensors ``gs0``-``gs2`` (added here) and ``compass`` (added in the
+    turret slot). The radio ``emitter`` and ``receiver`` are already built into
+    the E-puck PROTO (channel 1), so they are not added again: a second device
+    with the same name would make ``getDevice()`` ambiguous.
     The controller is left empty until the team has a scout controller.
 
     Args:
@@ -310,12 +312,6 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
   turretSlot [
     Compass {{
       name "compass"
-    }}
-    Emitter {{
-      name "emitter"
-    }}
-    Receiver {{
-      name "receiver"
     }}
   ]
 }}

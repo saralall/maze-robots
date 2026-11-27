@@ -117,12 +117,6 @@ DEF ROBOT_1 E-puck {
     Compass {
       name "compass"
     }
-    Emitter {
-      name "emitter"
-    }
-    Receiver {
-      name "receiver"
-    }
   ]
 }
 
