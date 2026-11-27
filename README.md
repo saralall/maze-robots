@@ -1,1 +1,390 @@
-# maze-robots
+# Maze Robots
+
+Two e-puck robots search a custom maze (a damaged building) for survivors, avoid hazards, and return to the exit. Simulated in **Webots R2025a**, programmed in **Python**, environment managed with **uv**.
+
+> **Platform:** Linux (any distribution). Commands assume `bash`.
+> Using zsh? Replace `~/.bashrc` with `~/.zshrc` everywhere.
+
+---
+
+## Quick start (copy-paste)
+
+Run **once** per computer, from top to bottom. Every step is explained below.
+
+```bash
+# 1. Install Webots R2025a (tar archive, no root needed)
+mkdir -p ~/.local
+curl -fL https://github.com/cyberbotics/webots/releases/download/R2025a/webots-R2025a-x86-64.tar.bz2 | tar -xj -C ~/.local
+grep -q 'WEBOTS_HOME=' ~/.bashrc || cat >> ~/.bashrc << 'EOF'
+export WEBOTS_HOME="$HOME/.local/webots"
+export PATH="$WEBOTS_HOME:$PATH"
+EOF
+source ~/.bashrc
+
+# 2. Install uv
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.bashrc
+
+# 3. Get the project and its Python environment
+git clone <REPOSITORY_URL> maze-robots
+cd maze-robots
+uv sync --all-groups
+
+# 4. Link your Webots install into the project (editor autocomplete)
+ln -sfn "$WEBOTS_HOME" .webots
+
+# 5. Check that all Python packages work on your machine
+uv run --all-groups python scripts/check_env.py
+
+# 6. Print the Python path that Webots must use (copy the output)
+uv run python -c "import sys; print(sys.executable)"
+
+# 7. Open Webots, paste that path into
+#    Tools → Preferences → General → Python command, then restart Webots
+webots worlds/maze_test.wbt
+```
+
+Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
+
+---
+
+## Contents
+
+- [Maze Robots](#maze-robots)
+  - [Quick start (copy-paste)](#quick-start-copy-paste)
+  - [Contents](#contents)
+  - [1. Install Webots](#1-install-webots)
+    - [Steps](#steps)
+    - [Check](#check)
+    - [Notes](#notes)
+  - [2. Install and use uv](#2-install-and-use-uv)
+    - [Install](#install)
+    - [The commands you need](#the-commands-you-need)
+    - [Rules](#rules)
+    - [Package groups](#package-groups)
+    - [⚠️ Do not upgrade NumPy past 2.3](#️-do-not-upgrade-numpy-past-23)
+  - [3. Set up the project](#3-set-up-the-project)
+    - [Check that every package works on your CPU](#check-that-every-package-works-on-your-cpu)
+  - [4. Link Webots for your editor (`.webots`)](#4-link-webots-for-your-editor-webots)
+    - [Check](#check-1)
+    - [Editor (VSCodium / VS Code)](#editor-vscodium--vs-code)
+  - [5. Connect Webots to the project's Python](#5-connect-webots-to-the-projects-python)
+  - [6. Verify Python inside Webots](#6-verify-python-inside-webots)
+  - [7. Open or create a world](#7-open-or-create-a-world)
+    - [Open a world](#open-a-world)
+    - [Create a new world](#create-a-new-world)
+    - [Rules for world files](#rules-for-world-files)
+  - [8. Project structure](#8-project-structure)
+    - [Git-ignored (local only)](#git-ignored-local-only)
+  - [9. Daily workflow](#9-daily-workflow)
+  - [10. Troubleshooting](#10-troubleshooting)
+
+---
+
+## 1. Install Webots
+
+We install from the official **tar archive**: it works on any Linux distribution, needs no root access, and keeps everyone on the **same version (R2025a)**. World files saved by another Webots version may not open correctly — don't mix versions.
+
+### Steps
+
+```bash
+# Download and unpack into ~/.local/webots
+mkdir -p ~/.local
+curl -fL https://github.com/cyberbotics/webots/releases/download/R2025a/webots-R2025a-x86-64.tar.bz2 | tar -xj -C ~/.local
+```
+
+Add Webots to your shell (safe to re-run — it only adds the lines once):
+
+```bash
+grep -q 'WEBOTS_HOME=' ~/.bashrc || cat >> ~/.bashrc << 'EOF'
+export WEBOTS_HOME="$HOME/.local/webots"
+export PATH="$WEBOTS_HOME:$PATH"
+EOF
+source ~/.bashrc
+```
+
+### Check
+
+```bash
+echo "$WEBOTS_HOME"      # → /home/<you>/.local/webots
+webots --version         # → Webots R2025a
+```
+
+### Notes
+
+- `tar -xj` needs `bzip2` (usually preinstalled; otherwise install it with your
+  package manager).
+- If Webots doesn't start because of a missing system library, the error names it.
+  Install it with your distribution's package manager (`dnf`, `pacman`, `zypper`, `apt`, …).
+- **Reinstall / uninstall:** delete `~/.local/webots` and repeat the download step.
+
+---
+
+## 2. Install and use uv
+
+**uv** installs Python itself and all project packages into a local folder (`.venv/`). Everyone gets exactly the same versions: packages are listed in `pyproject.toml` and locked in `uv.lock`. The Python version is set by the project, and uv downloads it automatically — you don't need to install Python yourself.
+
+### Install
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.bashrc
+uv --version
+```
+
+### The commands you need
+
+| Task | Command |
+| --- | --- |
+| Install / update everything (all groups) | `uv sync --all-groups` |
+| Run a script with the project's Python | `uv run python path/to/script.py` |
+| Run something that needs analysis packages | `uv run --all-groups python ...` |
+| Add a runtime package | `uv add <package>` |
+| Add a dev-only package | `uv add --dev <package>` |
+| Add an analysis package | `uv add --group analysis <package>` |
+| Remove a package | `uv remove <package>` |
+| Run tests | `uv run pytest` |
+| Lint | `uv run ruff check .` |
+| Type check | `uv run basedpyright controllers/` |
+
+### Rules
+
+- **Never use `pip install`.** Use `uv add`, so `pyproject.toml` and `uv.lock` stay correct.
+- Commit `pyproject.toml` **and** `uv.lock` together.
+- After pulling changes to `uv.lock`, run `uv sync --all-groups`.
+- Plain `uv run` includes the `dev` group but **not** `analysis` — add
+  `--all-groups` when you need pandas/matplotlib.
+
+### Package groups
+
+| Group | Contents | Purpose |
+| --- | --- | --- |
+| *(regular)* | `numpy` | Robot controllers (camera processing) |
+| `dev` | `pytest`, `ruff`, `basedpyright`, … | Testing, linting, type checking |
+| `analysis` | `pandas`, `matplotlib`, `tabulate`, … | Test result analysis, report charts |
+
+### ⚠️ Do not upgrade NumPy past 2.3
+
+`numpy` is pinned to `<2.4` on purpose. NumPy 2.4+ requires newer CPU instructions and crashes with **exit code 132 ("illegal instruction")** on an older processor a team member uses. Keep the pin unless the whole team agrees.
+
+> The Webots `controller` module is **not** a pip package — it ships with Webots.
+> Don't install `controller` from PyPI (an unrelated package has that name).
+
+---
+
+## 3. Set up the project
+
+```bash
+git clone <REPOSITORY_URL> maze-robots
+cd maze-robots
+uv sync --all-groups
+```
+
+This creates `.venv/` with the correct Python version and all packages.
+
+### Check that every package works on your CPU
+
+```bash
+uv run --all-groups python scripts/check_env.py
+```
+
+Each package is tested in a separate process doing real work (not just an import), so one crashing package can't hide the others. Expected result:
+
+```text
+OK       numpy: 2.3.x
+OK       pandas + tabulate: ...
+...
+9/9 checks passed
+```
+
+| Result | Meaning | Fix |
+| --- | --- | --- |
+| `OK` | Works | — |
+| `MISSING` | Tool not installed | `uv sync --all-groups` |
+| `CPU` | Illegal instruction: CPU too old for that build | Tell the team, then pin an older version (`uv add "<pkg><X>"`), or skip that tool on your machine |
+| `FAIL` | Other error | Read the printed message |
+
+Run it again after any `uv sync` that changes package versions.
+
+---
+
+## 4. Link Webots for your editor (`.webots`)
+
+Your editor and `basedpyright` need to find the Webots `controller` module. Its location differs per computer, so the project config uses a **fixed relative path** (`.webots/lib/controller/python`), and each developer creates a symlink to their own Webots install. Run from the project root:
+
+```bash
+ln -sfn "$WEBOTS_HOME" .webots
+```
+
+- `-sfn` is safe to re-run (it replaces an existing link).
+- `.webots` is git-ignored, so the link is never committed.
+- It won't slow down tools: pytest and basedpyright skip hidden folders by default, and ruff skips git-ignored paths.
+
+### Check
+
+```bash
+ls .webots/lib/controller/python/controller   # should list files
+uv run basedpyright controllers/              # no "import could not be resolved"
+```
+
+### Editor (VSCodium / VS Code)
+
+1. Install the **basedpyright** extension (publisher: *detachhead*).
+2. Disable other Python language servers in this workspace (Jedi, other Pyright extensions) — two at once conflict.
+3. Command palette → **Python: Select Interpreter** → choose `.venv`.
+4. Command palette → **Developer: Reload Window**.
+
+> The symlink only helps the **editor and type checker**. Webots finds `controller`
+> on its own when it runs a controller.
+
+---
+
+## 5. Connect Webots to the project's Python
+
+By default Webots uses the system `python`, which doesn't have our packages. Point it at the project's `.venv` Python. **Per-computer setting** — each person does it once; nothing is committed.
+
+1. Print your path (from the project root):
+
+   ```bash
+   uv run python -c "import sys; print(sys.executable)"
+   ```
+
+   Example: `/home/<you>/maze-robots/.venv/bin/python`. It **must** contain `.venv`.
+
+2. Open Webots → **Tools → Preferences → General**.
+3. Paste the path into **Python command** → **OK**.
+4. **Restart Webots.**
+
+> Alternative (not recommended): a `runtime.ini` file in a controller folder with
+> `[python]` and `COMMAND = <path>`. It overrides Preferences for that controller
+> only. The path is machine-specific, so `runtime.ini` is git-ignored.
+
+---
+
+## 6. Verify Python inside Webots
+
+The `check_python` controller prints which Python Webots uses and whether NumPy loads.
+
+1. Open the test world: `webots worlds/maze_test.wbt`
+2. If the world has no e-puck: click **+** (Add node) → **PROTO nodes (Webots Projects) → robots → gctronic → e-puck → E-puck** → **Add**.
+3. In the scene tree (left panel), select the e-puck → **controller** field → **Select…** → `check_python`.
+4. Press **Play ▶**.
+5. Read the **Console** (bottom panel):
+
+```text
+Python executable: /home/<you>/maze-robots/.venv/bin/python
+Python version: 3.x.x ...
+numpy OK: 2.3.x
+```
+
+All three correct → setup done. Close the world **without saving** unless you own
+it (see [world rules](#rules-for-world-files)).
+
+---
+
+## 7. Open or create a world
+
+The repository **already is a Webots project** (it has `worlds/`, `controllers/`, `protos/`, …). **Don't** use *File → New → New Project Directory*.
+
+### Open a world
+
+```bash
+webots worlds/maze_test.wbt      # run from the project root
+```
+
+Or in Webots: **File → Open World…** → pick a file in `worlds/`.
+
+### Create a new world
+
+1. **File → New → New World File…**
+2. Tick all four options:
+   - ✅ Center view point
+   - ✅ Add a textured background
+   - ✅ Add a directional light
+   - ✅ Add a rectangle arena (maze floor + outer walls)
+3. Select **RectangleArena** in the scene tree and set:
+   - `floorSize` → arena size, e.g. `2 2` (metres)
+   - `wallHeight` → e.g. `0.1` (high enough for the e-puck's IR sensors)
+4. **File → Save World As…** → save into `worlds/`, e.g. `worlds/maze_a.wbt`.
+
+### Rules for world files
+
+- `.wbt` files merge badly in Git. **Only the world's owner edits and saves it.** Ask before changing someone else's world; when testing in it, don't save.
+- Webots creates hidden helper files next to worlds (`.<name>.wbproj`, `.<name>.png`/`.jpg`). They're git-ignored — don't commit them.
+- For report screenshots, save images deliberately into a report folder.
+
+---
+
+## 8. Project structure
+
+```text
+.
+├── controllers/          # Robot programs, one folder per controller
+│   └── check_python/     #   Setup check: Python path + numpy status
+├── libraries/            # Webots project folder (shared libraries; unused for now)
+├── plugins/              # Webots project folder (physics, remote control, robot windows)
+├── protos/               # Custom Webots objects (PROTO files)
+├── scripts/
+│   └── check_env.py      # Smoke-tests every Python package
+├── worlds/               # Webots world files (.wbt)
+│   └── maze_test.wbt
+├── pyproject.toml        # Python version + package list
+├── uv.lock               # Exact locked versions (commit it!)
+└── README.md
+```
+
+**Controller naming rule (Webots):** the folder and its main file share a name — `controllers/<name>/<name>.py`.
+
+### Git-ignored (local only)
+
+```gitignore
+.venv/
+__pycache__/
+*.pyc
+.webots            # symlink: NO trailing slash, or Git won't ignore it
+runtime.ini
+worlds/.*.wbproj
+worlds/.*.png
+worlds/.*.jpg
+```
+
+---
+
+## 9. Daily workflow
+
+```bash
+git pull
+uv sync --all-groups               # in case dependencies changed
+git switch -c feat/<short-name>    # one branch per task
+
+# ... work, test in Webots ...
+
+uv run pytest
+uv run ruff check .
+uv run basedpyright controllers/
+git add -A && git commit -m "feat: short description"
+git push -u origin feat/<short-name>
+```
+
+- Keep `main` always runnable.
+- Merge small changes often (at least daily).
+- Test robot behaviour in Webots before merging — passing `pytest` doesn't mean the robot drives correctly.
+
+---
+
+## 10. Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `webots: command not found` | PATH not set | `source ~/.bashrc`; check `echo $WEBOTS_HOME` |
+| Webots won't start, names a missing `.so` library | Missing system library | Install it with your package manager |
+| Webots window black / crashes on Wayland | Graphics backend issue | Try `QT_QPA_PLATFORM=xcb webots` |
+| Console: `numpy NOT found` / `ModuleNotFoundError` | Webots uses system Python | Redo [§5](#5-connect-webots-to-the-projects-python), restart Webots |
+| Console shows a non-`.venv` Python path | Preferences not saved, or `runtime.ini` overrides | Recheck Preferences; delete stray `runtime.ini` |
+| Exit code **132** / "illegal instruction" | CPU too old for a package build | Keep `numpy<2.4`; run `check_env.py` to find others |
+| Editor: `controller` or `numpy` unresolved | Editor not using `.venv`, or symlink missing | Redo [§4](#4-link-webots-for-your-editor-webots); reload window |
+| `uv run basedpyright` works, editor doesn't | Editor problem, not config | Disable competing Python extensions; select `.venv`; reload |
+| Changed settings, nothing changed | Webots keeps old state | **File → Reload World** or restart Webots |
+| Merge conflict in a `.wbt` file | Two people edited a world | Keep one version, redo the other change in Webots; respect ownership |
+| Added a package, Webots can't find it | Installed with pip, or world not reloaded | `uv add <pkg>`, then reload the world |
+| `uv run pytest` exits with code 5 | No tests exist yet | Normal — add tests in `tests/` |
