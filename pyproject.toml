@@ -33,4 +33,14 @@ dev = [
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "standard"
-extraPaths = [".webots/lib/controller/python"]
+extraPaths = [".webots/lib/controller/python", "controllers/scout"]
+
+[tool.pytest.ini_options]
+# Webots runs each controller from its own folder, so modules import each
+# other by plain name (`import mapping`). Tests need the same search path.
+pythonpath = ["controllers/scout"]
+testpaths = ["tests"]
+
+[tool.ruff]
+# Controller modules import each other by plain name; treat them as first-party.
+src = ["controllers/scout"]
