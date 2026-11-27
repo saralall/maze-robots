@@ -1,0 +1,85 @@
+"""Tests for scripts/gen_maze.py (pure Python, no Webots needed)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+
+SMALL = """
+#####
+#S.R#
+#.#H#
+#####
+"""
+
+
+def test_parse_accepts_valid_layout() -> None:
+    layout = gen_maze.parse_layout(SMALL)
+    assert (layout.n_rows, layout.n_cols) == (4, 5)
+
+
+def test_parse_rejects_unknown_character() -> None:
+    with pytest.raises(ValueError, match="unknown character"):
+        gen_maze.parse_layout("###\n#S?\n###")
+
+
+def test_parse_rejects_uneven_rows() -> None:
+    with pytest.raises(ValueError, match="row 1"):
+        gen_maze.parse_layout("####\n#S.\n####")
+
+
+def test_parse_rejects_missing_or_double_start() -> None:
+    with pytest.raises(ValueError, match="found 0"):
+        gen_maze.parse_layout("###\n#.#\n###")
+    with pytest.raises(ValueError, match="found 2"):
+        gen_maze.parse_layout("####\n#SS#\n####")
+
+
+def test_parse_rejects_empty() -> None:
+    with pytest.raises(ValueError, match="empty"):
+        gen_maze.parse_layout("\n\n")
+
+
+def test_wall_runs_merge_neighbours() -> None:
+    layout = gen_maze.parse_layout(SMALL)
+    runs = gen_maze.wall_runs(layout)
+    assert (0, 0, 4) in runs  # whole top row is one run
+    assert (1, 0, 0) in runs and (1, 4, 4) in runs  # side walls are separate runs
+    assert (2, 0, 0) in runs and (2, 2, 2) in runs and (2, 4, 4) in runs
+
+
+def test_cell_center_is_symmetric_around_origin() -> None:
+    layout = gen_maze.parse_layout(SMALL)
+    x_nw, y_nw = gen_maze.cell_center_m(layout, 0, 0)
+    x_se, y_se = gen_maze.cell_center_m(layout, 3, 4)
+    assert x_nw == pytest.approx(-x_se)
+    assert y_nw == pytest.approx(-y_se)
+    assert y_nw > 0  # row 0 is north, so +y
+
+
+def test_cell_center_spacing_is_one_cell() -> None:
+    layout = gen_maze.parse_layout(SMALL)
+    x0, _ = gen_maze.cell_center_m(layout, 1, 1)
+    x1, _ = gen_maze.cell_center_m(layout, 1, 2)
+    assert x1 - x0 == pytest.approx(gen_maze.CELL_SIZE_M)
+
+
+def test_build_world_contains_expected_nodes() -> None:
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert world.startswith("#VRML_SIM R2025a utf8")
+    assert world.count("E-puck {") == 1
+    assert world.count('name "survivor_') == 1
+    assert world.count('name "hazard_') == 1
+    assert 'name "wall_0"' in world
+    assert "floorSize 1.2500 1.0000" in world
+
+
+def test_start_cell_position_in_world() -> None:
+    layout = gen_maze.parse_layout(SMALL)
+    x_m, y_m = gen_maze.cell_center_m(layout, 1, 1)
+    world = gen_maze.build_world(layout)
+    assert f"translation {x_m:.4f} {y_m:.4f} -0.0100" in world
