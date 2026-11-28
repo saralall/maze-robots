@@ -2,7 +2,8 @@
 
 Pure Python (no Webots). It guards the SPEC section 4 rules: survivors can be
 reached without driving over a hazard, survivors never block a corridor, both
-robots can start, and the complex maze really contains a loop.
+robots can leave their start cells and never block each other there, and the
+complex maze really contains a loop.
 """
 
 import sys
@@ -113,19 +114,73 @@ def test_every_hazard_can_be_met(path: Path) -> None:
         assert neighbours & reachable, f"{path.name}: hazard at {(r, c)} can never be reached"
 
 
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_no_open_two_by_two_areas(path: Path) -> None:
+    """Every open cell is part of a corridor, never of a wider open area.
+
+    The scout's junction logic assumes corridors one cell wide, and a 2 x 2
+    open square would also count as a tiny loop in the loop test below.
+    """
+    cells = _open_cells(_load(path), allow_hazard=True)
+    squares = [(r, c) for r, c in cells if {(r + 1, c), (r, c + 1), (r + 1, c + 1)} <= cells]
+    assert not squares, f"{path.name}: open 2 x 2 area at {squares}"
+
+
+def _neighbours(cell: Cell) -> list[Cell]:
+    """Return the four cells next to `cell` (south, north, east, west)."""
+    r, c = cell
+    return [(r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)]
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_each_robot_can_leave_its_start(path: Path) -> None:
+    """Each robot can drive out of its start cell without turning around.
+
+    Both robots start facing east. At the start the scout only maps the exits
+    ahead, left and right, so the cell behind (west) must be a wall, and at
+    least one of the other three neighbours must be a free cell (not a wall,
+    hazard or survivor). The two start cells must not touch, so neither robot
+    takes the other robot's cell for an exit.
+    """
+    layout = _load(path)
+    free = _open_cells(layout, allow_hazard=False) - set(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
+    robot_1 = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    robot_2 = gen_maze.cells_with(layout, gen_maze.SECOND_START_CHAR)[0]
+    for r, c in (robot_1, robot_2):
+        assert layout.rows[r][c - 1] == gen_maze.WALL_CHAR, f"{path.name}: open cell behind the robot at {(r, c)}"
+        ahead_or_side = [(r - 1, c), (r + 1, c), (r, c + 1)]
+        assert any(cell in free for cell in ahead_or_side), f"{path.name}: robot at {(r, c)} is boxed in"
+    assert robot_2 not in _neighbours(robot_1), f"{path.name}: the two start cells touch"
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_robots_never_block_each_other_at_the_start(path: Path) -> None:
+    """Neither start cell lies on a route the other robot needs.
+
+    If one robot's start cell were removed from the maze, every other free cell
+    must still be connected. Then a robot waiting in (or returning to) its
+    start cell never blocks the other robot's way out, its way home, or any
+    corridor it still has to explore.
+    """
+    layout = _load(path)
+    free = _open_cells(layout, allow_hazard=False) - set(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
+    robot_1 = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    robot_2 = gen_maze.cells_with(layout, gen_maze.SECOND_START_CHAR)[0]
+    for parked, other in ((robot_1, robot_2), (robot_2, robot_1)):
+        rest = free - {parked}
+        assert _reachable(rest, other) == rest, f"{path.name}: a robot at {parked} cuts the maze in two"
+
+
 def test_complex_layout_has_a_loop() -> None:
     """The complex maze must contain a loop the robots can really drive around.
 
     Hazards count as walls, because the robots never drive over them, so a loop
     through a hazard would never close junction matching (SPEC section 4).
-    Robot 2's start cell is left out: together with S and the two cells above
-    them it forms a 2 x 2 open square, which is a tiny cycle in every layout.
     In a connected graph a cycle exists exactly when edges >= vertices, so the
     count is taken over the part of the maze reachable from S.
     """
     layout = _load(LAYOUT_DIR / "maze_c.txt")
     start = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
-    second = gen_maze.cells_with(layout, gen_maze.SECOND_START_CHAR)[0]
-    cells = _reachable(_open_cells(layout, allow_hazard=False) - {second}, start)
+    cells = _reachable(_open_cells(layout, allow_hazard=False), start)
     edges = sum(((r + 1, c) in cells) + ((r, c + 1) in cells) for r, c in cells)
     assert edges >= len(cells)
