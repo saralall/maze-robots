@@ -42,8 +42,23 @@ SURVIVOR_HEIGHT_M = 0.1
 # Hazard: a very thin black tile. It needs a bounding object so that the
 # floor sensors can "see" it, but it must be low enough not to block wheels.
 HAZARD_THICKNESS_M = 0.001
-# SPEC section 3 default time step.
+# The e-puck has a flat collision box under its body whose bottom is only
+# 0.1 mm above the floor, so a 1 mm tile stopped the robot like a low wall.
+# The tile's collision box is therefore sunk into the floor with only its top
+# 0.05 mm above it: low enough to drive onto, but still above the floor, so the
+# floor sensors hit the tile and not the floor. (Tested in Webots: with the top
+# exactly at floor level the sensors mostly saw the floor instead.)
+HAZARD_COLLISION_TOP_M = 0.00005
+# The black surface is drawn a little higher than the collision box, so it does
+# not flicker against the floor; drawn shapes have no collision.
+HAZARD_VISUAL_TOP_M = 0.0005
+# SPEC section 3 default time step. Written into the world file; the
+# controllers read it back with getBasicTimeStep(), so it lives only here.
 TIME_STEP_MS = 32
+# Height of the e-puck's origin at the start. Its origin is at the bottom of the
+# wheels, so 0 puts it on the floor. (A negative value started it inside the
+# floor and physics pushed it up in the first steps.)
+ROBOT_START_Z_M = 0.0
 
 # --- Looks (colours are RGB from 0 to 1) --------------------------------------
 # The sensors put limits on every colour choice:
@@ -328,27 +343,42 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
         col: Cell column.
 
     Returns:
-        A Solid node with a flat black box that fills the whole cell.
+        A Solid node with a flat black box that fills the whole cell. It keeps a
+        bounding object, because the floor sensors only detect bounding objects.
     """
     x_m, y_m = cell_center_m(layout, row, col)
     size = f"{CELL_SIZE_M:.4f} {CELL_SIZE_M:.4f} {HAZARD_THICKNESS_M:.4f}"
+    # Each box is moved down so that its top surface ends at the wanted height;
+    # the part below the floor is hidden and harmless.
+    visual_z_m = HAZARD_VISUAL_TOP_M - HAZARD_THICKNESS_M / 2
+    collision_z_m = HAZARD_COLLISION_TOP_M - HAZARD_THICKNESS_M / 2
     return f"""Solid {{
-  translation {x_m:.4f} {y_m:.4f} {HAZARD_THICKNESS_M / 2:.4f}
+  translation {x_m:.4f} {y_m:.4f} 0
   children [
-    Shape {{
-      appearance PBRAppearance {{
-        baseColor 0 0 0
-        roughness 1
-        metalness 0
-      }}
-      geometry Box {{
-        size {size}
-      }}
+    Pose {{
+      translation 0 0 {visual_z_m:.6f}
+      children [
+        Shape {{
+          appearance PBRAppearance {{
+            baseColor 0 0 0
+            roughness 1
+            metalness 0
+          }}
+          geometry Box {{
+            size {size}
+          }}
+        }}
+      ]
     }}
   ]
   name "hazard_{index}"
-  boundingObject Box {{
-    size {size}
+  boundingObject Pose {{
+    translation 0 0 {collision_z_m:.6f}
+    children [
+      Box {{
+        size {size}
+      }}
+    ]
   }}
 }}
 """
@@ -485,7 +515,7 @@ def _viewpoint_node(layout: Layout) -> str:
 def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
     """Build the Webots text for one e-puck with all sensors the project needs.
 
-    Device names are the Webots defaults (SPEC section 5 is to be updated):
+    Device names are the Webots defaults (listed in SPEC section 5):
     ground sensors ``gs0``-``gs2`` (added here) and ``compass`` (added in the
     turret slot). The radio ``emitter`` and ``receiver`` are already built into
     the E-puck PROTO (channel 1), so they are not added again: a second device
@@ -493,6 +523,8 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
     The controller is left empty until the team has a scout controller.
     Each robot also gets a unique name (e.g. "robot_1"), because Webots requires
     robot names to be unique and both would otherwise be called "e-puck".
+    The robot id (1 or 2) is passed as the controller's first argument, so the
+    scout controller can read it from ``sys.argv[1]``.
 
     Args:
         layout: The maze, used for coordinates.
@@ -504,11 +536,14 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
         An E-puck node facing east.
     """
     x_m, y_m = cell_center_m(layout, row, col)
-    # z is slightly negative, as in maze_test.wbt, so the e-puck settles onto the floor.
+    robot_id = def_name.split("_")[-1]  # "ROBOT_1" -> "1"
     return f"""DEF {def_name} E-puck {{
-  translation {x_m:.4f} {y_m:.4f} -0.0100
+  translation {x_m:.4f} {y_m:.4f} {ROBOT_START_Z_M:.4f}
   name "{def_name.lower()}"
   controller "<none>"
+  controllerArgs [
+    "{robot_id}"
+  ]
   groundSensorsSlot [
     E-puckGroundSensors {{
     }}

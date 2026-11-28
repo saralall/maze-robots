@@ -751,42 +751,62 @@ Solid {
 }
 
 Solid {
-  translation -0.3750 0.8750 0.0005
+  translation -0.3750 0.8750 0
   children [
-    Shape {
-      appearance PBRAppearance {
-        baseColor 0 0 0
-        roughness 1
-        metalness 0
-      }
-      geometry Box {
-        size 0.2500 0.2500 0.0010
-      }
+    Pose {
+      translation 0 0 0.000000
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0 0 0
+            roughness 1
+            metalness 0
+          }
+          geometry Box {
+            size 0.2500 0.2500 0.0010
+          }
+        }
+      ]
     }
   ]
   name "hazard_0"
-  boundingObject Box {
-    size 0.2500 0.2500 0.0010
+  boundingObject Pose {
+    translation 0 0 -0.000450
+    children [
+      Box {
+        size 0.2500 0.2500 0.0010
+      }
+    ]
   }
 }
 
 Solid {
-  translation -0.3750 -0.6250 0.0005
+  translation -0.3750 -0.6250 0
   children [
-    Shape {
-      appearance PBRAppearance {
-        baseColor 0 0 0
-        roughness 1
-        metalness 0
-      }
-      geometry Box {
-        size 0.2500 0.2500 0.0010
-      }
+    Pose {
+      translation 0 0 0.000000
+      children [
+        Shape {
+          appearance PBRAppearance {
+            baseColor 0 0 0
+            roughness 1
+            metalness 0
+          }
+          geometry Box {
+            size 0.2500 0.2500 0.0010
+          }
+        }
+      ]
     }
   ]
   name "hazard_1"
-  boundingObject Box {
-    size 0.2500 0.2500 0.0010
+  boundingObject Pose {
+    translation 0 0 -0.000450
+    children [
+      Box {
+        size 0.2500 0.2500 0.0010
+      }
+    ]
   }
 }
 
@@ -817,9 +837,12 @@ Solid {
 }
 
 DEF ROBOT_1 E-puck {
-  translation -0.8750 -0.8750 -0.0100
+  translation -0.8750 -0.8750 0.0000
   name "robot_1"
   controller "<none>"
+  controllerArgs [
+    "1"
+  ]
   groundSensorsSlot [
     E-puckGroundSensors {
     }
@@ -832,9 +855,12 @@ DEF ROBOT_1 E-puck {
 }
 
 DEF ROBOT_2 E-puck {
-  translation -0.6250 -0.8750 -0.0100
+  translation -0.6250 -0.8750 0.0000
   name "robot_2"
   controller "<none>"
+  controllerArgs [
+    "2"
+  ]
   groundSensorsSlot [
     E-puckGroundSensors {
     }

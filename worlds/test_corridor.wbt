@@ -143,9 +143,12 @@ Solid {
 }
 
 DEF ROBOT_1 E-puck {
-  translation -0.6250 0.0000 -0.0100
+  translation -0.6250 0.0000 0.0000
   name "robot_1"
   controller "<none>"
+  controllerArgs [
+    "1"
+  ]
   groundSensorsSlot [
     E-puckGroundSensors {
     }

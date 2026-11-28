@@ -94,7 +94,7 @@ def test_start_cell_position_in_world() -> None:
     layout = gen_maze.parse_layout(SMALL)
     x_m, y_m = gen_maze.cell_center_m(layout, 1, 1)
     world = gen_maze.build_world(layout)
-    assert f"translation {x_m:.4f} {y_m:.4f} -0.0100" in world
+    assert f"translation {x_m:.4f} {y_m:.4f} {gen_maze.ROBOT_START_Z_M:.4f}" in world
 
 
 TWO_ROBOTS = """
@@ -128,6 +128,30 @@ def test_second_start_cell_adds_second_robot() -> None:
     x2, _ = gen_maze.cell_center_m(layout, 1, 2)
     assert f"translation {x1:.4f}" in world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
     assert f"translation {x2:.4f}" in world.split("DEF ROBOT_2")[1]
+
+
+def test_each_robot_gets_its_id_as_controller_argument() -> None:
+    """The scout controller reads its robot id (1 or 2) from sys.argv[1]."""
+    world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
+    robot_1 = world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
+    robot_2 = world.split("DEF ROBOT_2")[1]
+    assert 'controllerArgs [\n    "1"\n  ]' in robot_1
+    assert 'controllerArgs [\n    "2"\n  ]' in robot_2
+
+
+def test_hazard_is_drivable_but_detectable() -> None:
+    """The hazard keeps a bounding object (floor sensors need it) whose top is barely above the floor.
+
+    The e-puck's lowest collision box is 0.1 mm above the floor, so anything
+    higher blocks it; a top exactly at the floor would hide the tile from the
+    floor sensors.
+    """
+    assert 0 < gen_maze.HAZARD_COLLISION_TOP_M < 0.0001
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    hazard = world.split('name "hazard_0"')[1].split("\n}")[0]
+    assert "boundingObject" in hazard
+    top_z_m = gen_maze.HAZARD_COLLISION_TOP_M - gen_maze.HAZARD_THICKNESS_M / 2
+    assert f"translation 0 0 {top_z_m:.6f}" in hazard
 
 
 def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
