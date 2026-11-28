@@ -18,7 +18,8 @@ Layout characters (one character = one square cell, CELL_SIZE_M wide):
     #  wall
     .  empty corridor floor
     S  start / exit cell of robot 1; the e-puck starts here, facing east (+x)
-    2  optional start cell of robot 2 (next to S); also facing east
+    2  optional start cell of robot 2, a separate cell away from S (the two start
+       cells must not touch); also facing east
     R  survivor (red cylinder, found by the camera)
     H  hazard (black floor patch, found by the floor sensors)
 
