@@ -13,20 +13,26 @@ Looks: a light parquet floor, light plaster walls, pale green start/exit tiles
 and a green "EXIT" sign. The colours are limited by the sensors; see the
 "Looks" constants below for the reasons.
 
-Layout characters (one character = one square cell, CELL_SIZE_M wide):
+Layout characters (one character = one square cell, CELL_SIZE_M wide by default;
+the width can be changed with --cell-size, see Usage):
 
     #  wall
     .  empty corridor floor
     S  start / exit cell of robot 1; the e-puck starts here, facing east (+x)
     2  optional start cell of robot 2, a separate cell away from S (the two start
        cells must not touch); also facing east
+    <  like 2, but robot 2 faces west (-x). Only for dev worlds in which two
+       robots meet head-on (worlds/layouts/dev/passing_30.txt); a layout may have
+       either a 2 or a <, not both
     R  survivor (red cylinder, found by the camera)
     H  hazard (black floor patch, found by the floor sensors)
 
 Usage:
     uv run python scripts/gen_maze.py worlds/layouts/test_corridor.txt worlds/test_corridor.wbt
+    uv run python scripts/gen_maze.py worlds/layouts/dev/corners.txt worlds/dev/corners_30.wbt --cell-size 0.30
 """
 
+import argparse
 import math
 import sys
 from dataclasses import dataclass
@@ -100,7 +106,11 @@ START_CHAR = "S"
 SURVIVOR_CHAR = "R"
 HAZARD_CHAR = "H"
 SECOND_START_CHAR = "2"
-VALID_CHARS = {WALL_CHAR, FLOOR_CHAR, START_CHAR, SECOND_START_CHAR, SURVIVOR_CHAR, HAZARD_CHAR}
+# Second robot start cell facing west; used by the head-on "passing" dev world.
+SECOND_START_WEST_CHAR = "<"
+VALID_CHARS = {
+    WALL_CHAR, FLOOR_CHAR, START_CHAR, SECOND_START_CHAR, SECOND_START_WEST_CHAR, SURVIVOR_CHAR, HAZARD_CHAR,
+}
 
 # Webots DEF names. The supervisor_logger controller finds the robots by these names.
 ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
@@ -125,9 +135,12 @@ class Layout:
 
     Attributes:
         rows: The text lines, all of the same length. Row 0 is the north edge.
+        cell_size_m: Width of one cell in metres. Walls are one cell thick and
+            corridors one cell wide, so this is also the corridor width.
     """
 
     rows: tuple[str, ...]
+    cell_size_m: float = CELL_SIZE_M
 
     @property
     def n_rows(self) -> int:
@@ -140,20 +153,24 @@ class Layout:
         return len(self.rows[0])
 
 
-def parse_layout(text: str) -> Layout:
+def parse_layout(text: str, cell_size_m: float = CELL_SIZE_M) -> Layout:
     """Check a layout drawing and turn it into a Layout.
 
     Args:
         text: The layout file content. Blank lines at the start or end are ignored.
+        cell_size_m: Width of one cell in metres (the corridor width).
 
     Returns:
         The validated layout.
 
     Raises:
-        ValueError: If the layout is empty, has uneven line lengths, has an unknown
-            character, does not contain exactly one start cell ``S``, or has more
-            than one second-robot start cell ``2``.
+        ValueError: If the cell size is not positive, the layout is empty, has uneven
+            line lengths, has an unknown character, does not contain exactly one
+            start cell ``S``, or has more than one second-robot start cell
+            (``2`` or ``<``).
     """
+    if cell_size_m <= 0:
+        raise ValueError(f"cell size must be positive, got {cell_size_m}")
     rows = tuple(line.rstrip() for line in text.strip("\n").splitlines())
     if not rows or not rows[0]:
         raise ValueError("layout is empty")
@@ -166,10 +183,13 @@ def parse_layout(text: str) -> Layout:
     n_starts = sum(row.count(START_CHAR) for row in rows)
     if n_starts != 1:
         raise ValueError(f"layout needs exactly one {START_CHAR!r} start cell, found {n_starts}")
-    n_second = sum(row.count(SECOND_START_CHAR) for row in rows)
+    n_second = sum(row.count(SECOND_START_CHAR) + row.count(SECOND_START_WEST_CHAR) for row in rows)
     if n_second > 1:
-        raise ValueError(f"layout may have at most one {SECOND_START_CHAR!r} start cell, found {n_second}")
-    return Layout(rows)
+        raise ValueError(
+            f"layout may have at most one second start cell ({SECOND_START_CHAR!r} or "
+            f"{SECOND_START_WEST_CHAR!r}), found {n_second}"
+        )
+    return Layout(rows, cell_size_m)
 
 
 def cell_center_m(layout: Layout, row: float, col: float) -> tuple[float, float]:
@@ -186,8 +206,8 @@ def cell_center_m(layout: Layout, row: float, col: float) -> tuple[float, float]
     Returns:
         (x_m, y_m) of the cell centre in metres.
     """
-    x_m = (col - (layout.n_cols - 1) / 2) * CELL_SIZE_M
-    y_m = ((layout.n_rows - 1) / 2 - row) * CELL_SIZE_M
+    x_m = (col - (layout.n_cols - 1) / 2) * layout.cell_size_m
+    y_m = ((layout.n_rows - 1) / 2 - row) * layout.cell_size_m
     return x_m, y_m
 
 
@@ -276,7 +296,7 @@ def _wall_node(layout: Layout, index: int, run: tuple[int, int, int]) -> str:
     row, first_col, last_col = run
     n_cells = last_col - first_col + 1
     x_m, y_m = cell_center_m(layout, row, (first_col + last_col) / 2)
-    size = f"{n_cells * CELL_SIZE_M:.4f} {CELL_SIZE_M:.4f} {WALL_HEIGHT_M:.4f}"
+    size = f"{n_cells * layout.cell_size_m:.4f} {layout.cell_size_m:.4f} {WALL_HEIGHT_M:.4f}"
     # A box stretches its texture over each whole face, so the texture is
     # repeated once per cell to keep the plaster grain the same on every wall.
     return f"""Solid {{
@@ -348,7 +368,7 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
         bounding object, because the floor sensors only detect bounding objects.
     """
     x_m, y_m = cell_center_m(layout, row, col)
-    size = f"{CELL_SIZE_M:.4f} {CELL_SIZE_M:.4f} {HAZARD_THICKNESS_M:.4f}"
+    size = f"{layout.cell_size_m:.4f} {layout.cell_size_m:.4f} {HAZARD_THICKNESS_M:.4f}"
     # Each box is moved down so that its top surface ends at the wanted height;
     # the part below the floor is hidden and harmless.
     visual_z_m = HAZARD_VISUAL_TOP_M - HAZARD_THICKNESS_M / 2
@@ -402,7 +422,7 @@ def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
         A Solid node without a bounding object (visual only, invisible to sensors).
     """
     x_m, y_m = cell_center_m(layout, row, col)
-    size_m = (CELL_SIZE_M, CELL_SIZE_M, EXIT_TILE_HEIGHT_M)
+    size_m = (layout.cell_size_m, layout.cell_size_m, EXIT_TILE_HEIGHT_M)
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {EXIT_TILE_HEIGHT_M / 2:.4f}
   children [
@@ -451,8 +471,12 @@ def _exit_sign_node(layout: Layout, start_row: int, start_col: int, center_x_m: 
         A Solid node without a bounding object, facing north into the maze, or an
         empty string if the cell south of the start cell is not a wall (the sign
         is only decoration, so a layout without a place for it is still valid).
+        Also empty if the cells are narrower than the default CELL_SIZE_M.
     """
     if start_row + 1 >= layout.n_rows or layout.rows[start_row + 1][start_col] != WALL_CHAR:
+        return ""
+    if layout.cell_size_m < CELL_SIZE_M:
+        # The sign is SIGN_WIDTH_M wide: much wider than a narrow maze's walls.
         return ""
     _, y_m = cell_center_m(layout, start_row + 1, start_col)
     letters = "EXIT"
@@ -507,13 +531,13 @@ def _viewpoint_node(layout: Layout) -> str:
     norm = math.sqrt(sum(a * a for a in axis))
     angle_rad = 2 * math.acos(w)
     # Step back from the maze centre against the viewing direction (south, down).
-    distance_m = VIEW_DISTANCE_FACTOR * max(layout.n_cols, layout.n_rows) * CELL_SIZE_M
+    distance_m = VIEW_DISTANCE_FACTOR * max(layout.n_cols, layout.n_rows) * layout.cell_size_m
     y_m, z_m = distance_m * math.cos(pitch_rad), distance_m * math.sin(pitch_rad)
     orientation = " ".join(f"{a / norm:.6f}" for a in axis)
     return f"Viewpoint {{\n  orientation {orientation} {angle_rad:.6f}\n  position 0 {y_m:.4f} {z_m:.4f}\n}}\n"
 
 
-def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
+def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: float = 0.0) -> str:
     """Build the Webots text for one e-puck with all sensors the project needs.
 
     Device names are the Webots defaults (listed in SPEC section 5):
@@ -532,15 +556,18 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int) -> str:
         def_name: Webots DEF name, e.g. "ROBOT_1".
         row: Start cell row.
         col: Start cell column.
+        heading_rad: Direction the robot faces, counter-clockwise from east.
 
     Returns:
-        An E-puck node facing east.
+        An E-puck node, facing east unless a heading is given.
     """
     x_m, y_m = cell_center_m(layout, row, col)
     robot_id = def_name.split("_")[-1]  # "ROBOT_1" -> "1"
+    # No rotation line for the usual east-facing start, so existing worlds do not change.
+    rotation = f"  rotation 0 0 1 {heading_rad:.4f}\n" if heading_rad else ""
     return f"""DEF {def_name} E-puck {{
   translation {x_m:.4f} {y_m:.4f} {ROBOT_START_Z_M:.4f}
-  name "{def_name.lower()}"
+{rotation}  name "{def_name.lower()}"
   controller "<none>"
   controllerArgs [
     "{robot_id}"
@@ -567,8 +594,8 @@ def build_world(layout: Layout) -> str:
     Returns:
         The world file content.
     """
-    width_m = layout.n_cols * CELL_SIZE_M
-    depth_m = layout.n_rows * CELL_SIZE_M
+    width_m = layout.n_cols * layout.cell_size_m
+    depth_m = layout.n_rows * layout.cell_size_m
     parts = [
         WORLD_HEADER,
         f"WorldInfo {{\n  basicTimeStep {TIME_STEP_MS}\n}}\n",
@@ -585,13 +612,15 @@ def build_world(layout: Layout) -> str:
     parts += [_wall_node(layout, i, run) for i, run in enumerate(wall_runs(layout))]
     parts += [_survivor_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, SURVIVOR_CHAR))]
     parts += [_hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
-    start_cells = cells_with(layout, START_CHAR) + cells_with(layout, SECOND_START_CHAR)
+    west_cells = cells_with(layout, SECOND_START_WEST_CHAR)
+    start_cells = cells_with(layout, START_CHAR) + cells_with(layout, SECOND_START_CHAR) + west_cells
     parts += [_exit_tile_node(layout, i, r, c) for i, (r, c) in enumerate(start_cells)]
     start_x_m = sum(cell_center_m(layout, r, c)[0] for r, c in start_cells) / len(start_cells)
     sign = _exit_sign_node(layout, *start_cells[0], start_x_m)
     if sign:
         parts.append(sign)
-    parts += [_epuck_node(layout, name, r, c) for name, (r, c) in zip(ROBOT_DEF_NAMES, start_cells, strict=False)]
+    for name, (r, c) in zip(ROBOT_DEF_NAMES, start_cells, strict=False):
+        parts.append(_epuck_node(layout, name, r, c, math.pi if (r, c) in west_cells else 0.0))
     # The Supervisor is a robot without a body that can read every true position.
     parts.append(f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n}}\n')
     return "\n".join(parts)
@@ -601,17 +630,23 @@ def main(argv: list[str]) -> int:
     """Command line entry point.
 
     Args:
-        argv: Two paths: the layout .txt file and the .wbt file to write.
+        argv: The layout .txt file, the .wbt file to write, and optionally
+            ``--cell-size <metres>`` (default CELL_SIZE_M).
 
     Returns:
-        Process exit code: 0 on success, 2 on wrong usage.
+        Process exit code: 0 on success, 2 on wrong usage (argparse exits with 2).
     """
-    if len(argv) != 2:
-        print("usage: gen_maze.py <layout.txt> <world.wbt>", file=sys.stderr)
-        return 2
-    layout = parse_layout(Path(argv[0]).read_text(encoding="utf-8"))
-    Path(argv[1]).write_text(build_world(layout), encoding="utf-8")
-    print(f"wrote {argv[1]} ({layout.n_cols}x{layout.n_rows} cells)")
+    parser = argparse.ArgumentParser(description="Generate a Webots world from a text layout.")
+    parser.add_argument("layout", help="layout .txt file")
+    parser.add_argument("world", help=".wbt file to write")
+    parser.add_argument(
+        "--cell-size", type=float, default=CELL_SIZE_M, metavar="METRES",
+        help=f"cell (= corridor) width in metres; default {CELL_SIZE_M}",
+    )
+    args = parser.parse_args(argv)
+    layout = parse_layout(Path(args.layout).read_text(encoding="utf-8"), args.cell_size)
+    Path(args.world).write_text(build_world(layout), encoding="utf-8")
+    print(f"wrote {args.world} ({layout.n_cols}x{layout.n_rows} cells of {layout.cell_size_m * 100:g} cm)")
     return 0
 
 
