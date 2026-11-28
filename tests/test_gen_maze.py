@@ -1,0 +1,184 @@
+"""Tests for scripts/gen_maze.py (pure Python, no Webots needed)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+
+SMALL = """
+#####
+#S.R#
+#.#H#
+#####
+"""
+
+
+def test_parse_accepts_valid_layout() -> None:
+    """A well-formed drawing is parsed with the right number of rows and columns."""
+    layout = gen_maze.parse_layout(SMALL)
+    assert (layout.n_rows, layout.n_cols) == (4, 5)
+
+
+def test_parse_rejects_unknown_character() -> None:
+    """A character outside the legend is reported, so typos in a layout are caught early."""
+    with pytest.raises(ValueError, match="unknown character"):
+        gen_maze.parse_layout("###\n#S?\n###")
+
+
+def test_parse_rejects_uneven_rows() -> None:
+    """Rows of different lengths are reported with the row number."""
+    with pytest.raises(ValueError, match="row 1"):
+        gen_maze.parse_layout("####\n#S.\n####")
+
+
+def test_parse_rejects_missing_or_double_start() -> None:
+    """A layout needs exactly one robot 1 start cell S."""
+    with pytest.raises(ValueError, match="found 0"):
+        gen_maze.parse_layout("###\n#.#\n###")
+    with pytest.raises(ValueError, match="found 2"):
+        gen_maze.parse_layout("####\n#SS#\n####")
+
+
+def test_parse_rejects_empty() -> None:
+    """An empty file is rejected instead of producing an empty world."""
+    with pytest.raises(ValueError, match="empty"):
+        gen_maze.parse_layout("\n\n")
+
+
+def test_wall_runs_merge_neighbours() -> None:
+    """Neighbouring wall cells in a row become one long wall box."""
+    layout = gen_maze.parse_layout(SMALL)
+    runs = gen_maze.wall_runs(layout)
+    assert (0, 0, 4) in runs  # whole top row is one run
+    assert (1, 0, 0) in runs and (1, 4, 4) in runs  # side walls are separate runs
+    assert (2, 0, 0) in runs and (2, 2, 2) in runs and (2, 4, 4) in runs
+
+
+def test_cell_center_is_symmetric_around_origin() -> None:
+    """The maze is centred on the world origin, with row 0 at the north (+y)."""
+    layout = gen_maze.parse_layout(SMALL)
+    x_nw, y_nw = gen_maze.cell_center_m(layout, 0, 0)
+    x_se, y_se = gen_maze.cell_center_m(layout, 3, 4)
+    assert x_nw == pytest.approx(-x_se)
+    assert y_nw == pytest.approx(-y_se)
+    assert y_nw > 0  # row 0 is north, so +y
+
+
+def test_cell_center_spacing_is_one_cell() -> None:
+    """Neighbouring cells are exactly one cell size (25 cm) apart."""
+    layout = gen_maze.parse_layout(SMALL)
+    x0, _ = gen_maze.cell_center_m(layout, 1, 1)
+    x1, _ = gen_maze.cell_center_m(layout, 1, 2)
+    assert x1 - x0 == pytest.approx(gen_maze.CELL_SIZE_M)
+
+
+def test_build_world_contains_expected_nodes() -> None:
+    """The world has one robot, survivor, hazard, the walls and the right floor size."""
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert world.startswith("#VRML_SIM R2025a utf8")
+    assert world.count("E-puck {") == 1
+    assert world.count('name "survivor_') == 1
+    # Since Webots R2022a a Cylinder already stands along z, so no rotation is needed.
+    assert "rotation 1 0 0" not in world
+    assert world.count('name "hazard_') == 1
+    assert 'name "wall_0"' in world
+    assert "floorSize 1.2500 1.0000" in world
+
+
+def test_start_cell_position_in_world() -> None:
+    """The e-puck is placed at the centre of the S cell."""
+    layout = gen_maze.parse_layout(SMALL)
+    x_m, y_m = gen_maze.cell_center_m(layout, 1, 1)
+    world = gen_maze.build_world(layout)
+    assert f"translation {x_m:.4f} {y_m:.4f} {gen_maze.ROBOT_START_Z_M:.4f}" in world
+
+
+TWO_ROBOTS = """
+#####
+#S2.#
+#####
+"""
+
+
+def test_single_robot_world_has_devices_and_supervisor() -> None:
+    """A robot gets the extra sensors, no duplicate radio, and the world gets the logger."""
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert world.count("DEF ROBOT_1 E-puck") == 1
+    assert "ROBOT_2" not in world
+    assert world.count("E-puckGroundSensors {") == 1
+    assert 'name "compass"' in world
+    # Emitter and receiver are built into the E-puck PROTO; adding them again would duplicate names.
+    assert "Emitter {" not in world and "Receiver {" not in world
+    assert 'controller "supervisor_logger"' in world
+    assert "supervisor TRUE" in world
+
+
+def test_second_start_cell_adds_second_robot() -> None:
+    """A '2' cell adds a second robot with a unique name at that cell."""
+    layout = gen_maze.parse_layout(TWO_ROBOTS)
+    world = gen_maze.build_world(layout)
+    assert "DEF ROBOT_1 E-puck" in world and "DEF ROBOT_2 E-puck" in world
+    # Webots requires unique robot names.
+    assert 'name "robot_1"' in world and 'name "robot_2"' in world
+    x1, _ = gen_maze.cell_center_m(layout, 1, 1)
+    x2, _ = gen_maze.cell_center_m(layout, 1, 2)
+    assert f"translation {x1:.4f}" in world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
+    assert f"translation {x2:.4f}" in world.split("DEF ROBOT_2")[1]
+
+
+def test_each_robot_gets_its_id_as_controller_argument() -> None:
+    """The scout controller reads its robot id (1 or 2) from sys.argv[1]."""
+    world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
+    robot_1 = world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
+    robot_2 = world.split("DEF ROBOT_2")[1]
+    assert 'controllerArgs [\n    "1"\n  ]' in robot_1
+    assert 'controllerArgs [\n    "2"\n  ]' in robot_2
+
+
+def test_hazard_is_drivable_but_detectable() -> None:
+    """The hazard keeps a bounding object (floor sensors need it) whose top is barely above the floor.
+
+    The e-puck's lowest collision box is 0.1 mm above the floor, so anything
+    higher blocks it; a top exactly at the floor would hide the tile from the
+    floor sensors.
+    """
+    assert 0 < gen_maze.HAZARD_COLLISION_TOP_M < 0.0001
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    hazard = world.split('name "hazard_0"')[1].split("\n}")[0]
+    assert "boundingObject" in hazard
+    top_z_m = gen_maze.HAZARD_COLLISION_TOP_M - gen_maze.HAZARD_THICKNESS_M / 2
+    assert f"translation 0 0 {top_z_m:.6f}" in hazard
+
+
+def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
+    """The decorations must have no bounding object, so no sensor can detect them."""
+    world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
+    for name in ("exit_tile", "exit_sign"):
+        node = world.split(f'name "{name}"')[0].rsplit("Solid {", 1)[1]
+        assert "boundingObject" not in node
+    # The tile spans both start cells (two cells wide, one cell deep).
+    assert f"size {2 * gen_maze.CELL_SIZE_M:.4f} {gen_maze.CELL_SIZE_M:.4f}" in world
+
+
+def test_exit_sign_is_left_out_without_a_wall_south_of_start() -> None:
+    """Without a wall south of S there is no sign, but the exit tile is still there."""
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert 'name "exit_sign"' not in world
+    assert 'name "exit_tile"' in world
+
+
+def test_floor_is_not_the_default_chequered_floor() -> None:
+    """Dark chequered squares could look like hazards to the floor sensors."""
+    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+    assert f'type "{gen_maze.FLOOR_PARQUET_TYPE}"' in world
+    assert gen_maze.FLOOR_PARQUET_TYPE != "chequered"
+
+
+def test_parse_rejects_two_second_starts() -> None:
+    """At most one second-robot start cell is allowed, as there are only two robots."""
+    with pytest.raises(ValueError, match="at most one"):
+        gen_maze.parse_layout("#####\n#S22#\n#####")
