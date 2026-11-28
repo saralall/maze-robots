@@ -230,3 +230,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Raw per-step logs from the supervisor logger (summary CSVs and charts are committed)
+results/true_*.csv
