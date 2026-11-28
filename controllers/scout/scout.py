@@ -9,8 +9,10 @@ Devices used (SPEC §5): IR sensors, floor sensors, wheel motors and encoders
 and compass through `motion.py` and `sensing.py`; the camera through
 `vision.py`; the radio through `comms.py`; the ring LEDs directly here.
 
-Usage: set the robot's controller to "scout" and its controllerArgs to the
-robot id ("1" or "2"). Without an argument the robot is robot 1.
+Usage: set the robot's controller to "scout". The worlds made by
+scripts/gen_maze.py already pass the robot id ("1" or "2") as controllerArgs;
+without an argument the robot is robot 1. The start pose is looked up in
+config.START_POSES by the name of the open world file (e.g. "maze_a").
 
 NOTE: `motion.py` and `sensing.py` belong to Member B (branch
 feat/motion-layer) and are not merged yet. This file is written against the
@@ -77,13 +79,47 @@ def get_device[T: Device](robot: Robot, name: str, kind: type[T]) -> T:
 def parse_robot_id(argv: list[str]) -> int:
     """Return the robot id from the controller arguments (default 1).
 
+    Args:
+        argv: The controller's command line; argv[1] is the id set in the
+            world's controllerArgs.
+
+    Returns:
+        The robot id, one of config.ROBOT_IDS.
+
     Raises:
-        ValueError: If the id has no start pose in config.START_POSES.
+        ValueError: If the id is not one of config.ROBOT_IDS.
     """
     robot_id = int(argv[1]) if len(argv) > 1 else 1
-    if robot_id not in config.START_POSES:
+    if robot_id not in config.ROBOT_IDS:
         raise ValueError(f"Unknown robot id {robot_id}")
     return robot_id
+
+
+def start_pose_for(layout: str, robot_id: int) -> Pose:
+    """Return the known start pose of a robot in a layout (SPEC §7).
+
+    This is the fixed, known start position from config, not a true position
+    read during the run, so it is allowed for navigation.
+
+    Args:
+        layout: World file name without ".wbt", e.g. "maze_a".
+        robot_id: 1 or 2.
+
+    Returns:
+        The start pose in the shared world frame (metres, radians).
+
+    Raises:
+        ValueError: If config.START_POSES has no entry for this layout and
+            robot. Failing at start-up is better than odometry that starts
+            from a wrong place.
+    """
+    poses = config.START_POSES.get(layout, {})
+    if robot_id not in poses:
+        raise ValueError(
+            f"No start pose for robot {robot_id} in layout '{layout}'; "
+            "add it to config.START_POSES"
+        )
+    return Pose(*poses[robot_id])
 
 
 class Scout:
@@ -98,7 +134,10 @@ class Scout:
         """
         self.robot = robot
         self.robot_id = robot_id
-        self.start_pose = Pose(*config.START_POSES[robot_id])
+        # The world file name ("maze_a", ...) names the layout; it selects the
+        # start pose and fills the layout column of the log.
+        self.layout = Path(robot.getWorldPath()).stem
+        self.start_pose = start_pose_for(self.layout, robot_id)
 
         motion.init(robot, self.start_pose)
         sensing.init(robot)
@@ -389,7 +428,7 @@ class Scout:
         self.log.write({
             "run_id": config.RUN_ID,
             "setup": config.SETUP,
-            "layout": config.LAYOUT,
+            "layout": self.layout,
             "seed": config.SEED,
             "t": f"{self.robot.getTime():.3f}",
             "robot": self.robot_id,

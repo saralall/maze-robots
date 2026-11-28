@@ -7,22 +7,31 @@ file. Units are SI (metres, seconds, radians) and are part of each name.
 This module uses no devices and imports nothing from Webots.
 """
 
-import math
-
 # --- shared ------------------------------------------------------------------
 
-# Basic simulation step. Must match WorldInfo.basicTimeStep in the world files.
+# Basic simulation step. Must match WorldInfo.basicTimeStep in the world files
+# (written by scripts/gen_maze.py, which also uses 32 ms).
 TIME_STEP_MS = 32
 
+# Robot ids. The worlds pass the id as the controller's first argument
+# (controllerArgs "1" / "2", set by scripts/gen_maze.py).
+ROBOT_IDS = (1, 2)
 # Robot with this id never gives way; the other robot yields to it (SPEC §7).
 PRIORITY_ROBOT_ID = 1
 
-# Known start poses in the shared world frame, one per robot id (SPEC §7).
-# Odometry starts from these, so both robots report comparable positions.
-# Values are placeholders until Member A fixes the start area in the worlds.
+# Known start poses (x_m, y_m, heading_rad) in the shared world frame (SPEC §7),
+# per layout and robot id. Odometry starts from these, so both robots report
+# comparable positions. The layout is the world file name without ".wbt"; the
+# start cell differs per maze because the mazes differ in size. Frame: maze
+# centre at (0, 0), x east, y north, heading 0 = east. The values are the
+# centres of the S / 2 cells in worlds/layouts/*.txt; tests/test_config.py
+# checks that they still match the layouts.
 START_POSES = {
-    1: (0.0, 0.0, math.pi / 2),
-    2: (0.0, -0.10, math.pi / 2),
+    "maze_a": {1: (-0.625, -0.625, 0.0), 2: (-0.375, -0.625, 0.0)},
+    "maze_b": {1: (-0.875, -0.875, 0.0), 2: (-0.625, -0.875, 0.0)},
+    "maze_c": {1: (-0.875, -0.875, 0.0), 2: (-0.625, -0.875, 0.0)},
+    "test_corridor": {1: (-0.625, 0.0, 0.0)},
+    "test_junction": {1: (-0.5, 0.0, 0.0)},
 }
 
 # --- motion layer (Member B) -------------------------------------------------
@@ -67,7 +76,7 @@ GIVE_WAY_TIMEOUT_S = 5.0
 REPORT_FLASH_DURATION_S = 1.0
 REPORT_FLASH_PERIOD_S = 0.2
 
-# Radio (SPEC §5). TODO(§14): confirm device names and channel.
+# Radio (SPEC §5): the e-puck's built-in emitter and receiver, channel 1.
 EMITTER_NAME = "emitter"
 RECEIVER_NAME = "receiver"
 RADIO_CHANNEL = 1
@@ -78,9 +87,9 @@ MESSAGE_VERSION = 1
 CAMERA_NAME = "camera"
 LED_NAMES = tuple(f"led{i}" for i in range(8))
 
-# Logging (SPEC §8). Run metadata is set per experiment.
+# Logging (SPEC §8). Run metadata is set per experiment. The layout column is
+# not set here: it is the name of the open world file.
 LOG_EVERY_N_STEPS = 5
 RUN_ID = "dev"
 SETUP = "T2"
-LAYOUT = "maze_test"
 SEED = 0
