@@ -1,5 +1,6 @@
 """Tests for scripts/gen_maze.py (pure Python, no Webots needed)."""
 
+import math
 import sys
 from pathlib import Path
 
@@ -183,3 +184,59 @@ def test_parse_rejects_two_second_starts() -> None:
     """At most one second-robot start cell is allowed, as there are only two robots."""
     with pytest.raises(ValueError, match="at most one"):
         gen_maze.parse_layout("#####\n#S22#\n#####")
+
+
+def test_second_start_may_be_west_facing_but_only_one_second_start() -> None:
+    """A '2' and a '<' together would be two second robots, so they are rejected."""
+    gen_maze.parse_layout("#####\n#S.<#\n#####")
+    with pytest.raises(ValueError, match="at most one"):
+        gen_maze.parse_layout("######\n#S2.<#\n######")
+
+
+def test_west_facing_robot_is_rotated_by_pi() -> None:
+    """Only the '<' robot gets a rotation; robot 1 and east-facing robot 2 keep the old output."""
+    world = gen_maze.build_world(gen_maze.parse_layout("#####\n#S.<#\n#####"))
+    robot_1 = world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
+    robot_2 = world.split("DEF ROBOT_2")[1]
+    assert "rotation" not in robot_1
+    assert f"rotation 0 0 1 {math.pi:.4f}" in robot_2
+
+
+def test_default_cell_size_is_unchanged() -> None:
+    """Without a cell size the layout uses CELL_SIZE_M, so the final mazes are not affected."""
+    assert gen_maze.parse_layout(SMALL).cell_size_m == gen_maze.CELL_SIZE_M
+
+
+def test_cell_size_sets_corridor_width_and_arena() -> None:
+    """With --cell-size every distance in the world scales: cell spacing, walls and floor."""
+    layout = gen_maze.parse_layout(SMALL, cell_size_m=0.30)
+    x0, _ = gen_maze.cell_center_m(layout, 1, 1)
+    x1, _ = gen_maze.cell_center_m(layout, 1, 2)
+    assert x1 - x0 == pytest.approx(0.30)
+    world = gen_maze.build_world(layout)
+    assert "floorSize 1.5000 1.2000" in world  # 5 x 4 cells of 30 cm
+    assert "size 1.5000 0.3000 0.1000" in world  # the whole top wall: 5 cells, one cell thick
+
+
+def test_cell_size_must_be_positive() -> None:
+    """A zero or negative width would produce a broken world, so it is rejected."""
+    with pytest.raises(ValueError, match="positive"):
+        gen_maze.parse_layout(SMALL, cell_size_m=0.0)
+
+
+def test_main_accepts_cell_size_option(tmp_path: Path) -> None:
+    """The command line option --cell-size reaches the world file; without it the default is used."""
+    layout_file = tmp_path / "small.txt"
+    layout_file.write_text(SMALL, encoding="utf-8")
+    narrow, default = tmp_path / "narrow.wbt", tmp_path / "default.wbt"
+    assert gen_maze.main([str(layout_file), str(narrow), "--cell-size", "0.125"]) == 0
+    assert gen_maze.main([str(layout_file), str(default)]) == 0
+    assert "floorSize 0.6250 0.5000" in narrow.read_text(encoding="utf-8")
+    assert "floorSize 1.2500 1.0000" in default.read_text(encoding="utf-8")
+
+
+def test_exit_sign_is_left_out_of_narrow_mazes() -> None:
+    """The sign is 30 cm wide, so it is only added when cells are at least the default width."""
+    layout_text = "#####\n#S.R#\n#####"
+    assert 'name "exit_sign"' in gen_maze.build_world(gen_maze.parse_layout(layout_text))
+    assert 'name "exit_sign"' not in gen_maze.build_world(gen_maze.parse_layout(layout_text, cell_size_m=0.125))
