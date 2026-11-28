@@ -16,8 +16,8 @@ LATERAL_SOURCE = "centre"  # keep ps5 - ps2 at zero (falls back to the right wal
 
 # --- speed ------------------------------------------------------------------
 # The front IR only sees a wall from about 2.5 cm, so the robot must be able to stop
-# within that distance. Started slow and raised step by step (see the PR).
-CRUISE_SPEED_M_S = 0.06
+# within that distance. Raised step by step in the tests (see the PR): P mode runs up to 0.12 m/s; 0.08 leaves margin for bang-bang too.
+CRUISE_SPEED_M_S = 0.08
 
 # --- lane keeping -----------------------------------------------------------
 RIGHT_TARGET_IR = 104.0  # right IR reading when centred (used when only the right wall is seen)
@@ -34,7 +34,7 @@ FRONT_BLOCKED_IR = 100.0  # ps0 or ps7 above this: wall about 2 cm ahead
 FRONT_ALIGNED_TOLERANCE_RAD = 0.35  # about 20 degrees; a larger heading error means an angled approach
 RIGHT_WAS_SEEN_IR = 85.0  # an opening needs the earlier readings at least this high (a wall in reach) ...
 RIGHT_LOST_IR = 75.0  # ... and the latest ones below this (about the "nothing" level of 67 plus noise)
-HAZARD_GS_BELOW = 580.0  # floor about 770, hazard about 390
+HAZARD_GS_BELOW = 480.0  # floor about 770, hazard 300-405, and a dip to about 540 when the robot accelerates hard (580 gave false hazards above 0.08 m/s)
 SETTLE_DISTANCE_M = 0.02  # after a manoeuvre, no new opening is accepted before this distance
 
 # --- manoeuvres -------------------------------------------------------------

@@ -22,6 +22,7 @@ from wallfollow import Sensors, State, WallFollower  # pyright: ignore[reportMis
 
 NOTHING = 67.0  # IR reading with nothing in range
 FLOOR, HAZARD = 770.0, 390.0  # floor sensor readings
+ACCELERATION_DIP = 540.0  # lowest floor reading seen on plain floor, at 0.12 m/s (the robot pitches forward)
 
 
 def load_config(width: str) -> Any:
@@ -289,7 +290,8 @@ def test_config_thresholds_separate_the_measured_readings(width: str) -> None:
     """Each threshold lies between the readings it must tell apart (values measured in Webots, see the PR)."""
     cfg = load_config(width)
     assert 67 < cfg.FRONT_BLOCKED_IR < 116  # nothing ... a wall 2 cm ahead
-    assert HAZARD < cfg.HAZARD_GS_BELOW < FLOOR
+    assert HAZARD < cfg.HAZARD_GS_BELOW < FLOOR  # hazard (about 390) ... floor (about 770)
+    assert cfg.HAZARD_GS_BELOW < ACCELERATION_DIP  # ... and below the dip when the robot accelerates hard
     assert cfg.RIGHT_LOST_IR < cfg.RIGHT_WAS_SEEN_IR  # an opening needs a drop
     assert 67 < cfg.RIGHT_LOST_IR and cfg.WALL_SEEN_IR > cfg.RIGHT_LOST_IR
     assert cfg.MODE in ("bang_bang", "p") and cfg.LATERAL_SOURCE in ("right_wall", "centre")
