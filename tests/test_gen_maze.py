@@ -157,18 +157,19 @@ def test_hazard_is_drivable_but_detectable() -> None:
 def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
     """The decorations must have no bounding object, so no sensor can detect them."""
     world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
-    for name in ("exit_tile", "exit_sign"):
+    for name in ("exit_tile_0", "exit_tile_1", "exit_sign"):
         node = world.split(f'name "{name}"')[0].rsplit("Solid {", 1)[1]
         assert "boundingObject" not in node
-    # The tile spans both start cells (two cells wide, one cell deep).
-    assert f"size {2 * gen_maze.CELL_SIZE_M:.4f} {gen_maze.CELL_SIZE_M:.4f}" in world
+    # One tile per start cell, each exactly one cell in size.
+    assert world.count('name "exit_tile_') == 2
+    assert f"size {gen_maze.CELL_SIZE_M:.4f} {gen_maze.CELL_SIZE_M:.4f}" in world
 
 
 def test_exit_sign_is_left_out_without_a_wall_south_of_start() -> None:
     """Without a wall south of S there is no sign, but the exit tile is still there."""
     world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
     assert 'name "exit_sign"' not in world
-    assert 'name "exit_tile"' in world
+    assert 'name "exit_tile_0"' in world
 
 
 def test_floor_is_not_the_default_chequered_floor() -> None:

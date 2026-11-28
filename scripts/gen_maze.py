@@ -9,7 +9,7 @@ and a compass (their built-in emitter and receiver are kept), plus a Supervisor 
 supervisor_logger controller. This script is an offline tool and never runs
 inside Webots.
 
-Looks: a light parquet floor, light plaster walls, a pale green start/exit tile
+Looks: a light parquet floor, light plaster walls, pale green start/exit tiles
 and a green "EXIT" sign. The colours are limited by the sensors; see the
 "Looks" constants below for the reasons.
 
@@ -384,30 +384,30 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
 """
 
 
-def _exit_tile_node(layout: Layout, start_cells: list[tuple[int, int]]) -> str:
-    """Build the pale green floor tile that marks the start/exit area.
+def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
+    """Build the pale green floor tile that marks one robot's start/exit cell.
+
+    Each start cell gets its own tile: the two start cells are a few cells
+    apart (so that neither robot blocks the other), and one tile around both
+    would also cover the walls and corridors between them.
 
     Args:
         layout: The maze, used for coordinates.
-        start_cells: (row, col) of every robot start cell; the tile covers all of them.
+        index: Running number, used to give the tile a unique name.
+        row: Start cell row.
+        col: Start cell column.
 
     Returns:
         A Solid node without a bounding object (visual only, invisible to sensors).
     """
-    rows = [r for r, _ in start_cells]
-    cols = [c for _, c in start_cells]
-    x_m, y_m = cell_center_m(layout, (min(rows) + max(rows)) / 2, (min(cols) + max(cols)) / 2)
-    size_m = (
-        (max(cols) - min(cols) + 1) * CELL_SIZE_M,
-        (max(rows) - min(rows) + 1) * CELL_SIZE_M,
-        EXIT_TILE_HEIGHT_M,
-    )
+    x_m, y_m = cell_center_m(layout, row, col)
+    size_m = (CELL_SIZE_M, CELL_SIZE_M, EXIT_TILE_HEIGHT_M)
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {EXIT_TILE_HEIGHT_M / 2:.4f}
   children [
     {_box_shape(size_m, EXIT_TILE_COLOR)}
   ]
-  name "exit_tile"
+  name "exit_tile_{index}"
 }}
 """
 
@@ -585,7 +585,7 @@ def build_world(layout: Layout) -> str:
     parts += [_survivor_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, SURVIVOR_CHAR))]
     parts += [_hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
     start_cells = cells_with(layout, START_CHAR) + cells_with(layout, SECOND_START_CHAR)
-    parts.append(_exit_tile_node(layout, start_cells))
+    parts += [_exit_tile_node(layout, i, r, c) for i, (r, c) in enumerate(start_cells)]
     start_x_m = sum(cell_center_m(layout, r, c)[0] for r, c in start_cells) / len(start_cells)
     sign = _exit_sign_node(layout, *start_cells[0], start_x_m)
     if sign:
