@@ -139,13 +139,18 @@ class Scout:
         self.layout = Path(robot.getWorldPath()).stem
         self.start_pose = start_pose_for(self.layout, robot_id)
 
+        # The time step comes from the world file (WorldInfo.basicTimeStep,
+        # written by scripts/gen_maze.py), so it is defined in one place only.
+        self.time_step_ms = int(robot.getBasicTimeStep())
+
         motion.init(robot, self.start_pose)
         sensing.init(robot)
-        vision.init(get_device(robot, config.CAMERA_NAME, Camera))
+        vision.init(get_device(robot, config.CAMERA_NAME, Camera), self.time_step_ms)
         comms.init(
             get_device(robot, config.EMITTER_NAME, Emitter),
             get_device(robot, config.RECEIVER_NAME, Receiver),
             robot_id,
+            self.time_step_ms,
         )
         self.leds = [get_device(robot, name, LED) for name in config.LED_NAMES]
 
@@ -411,7 +416,7 @@ class Scout:
             on = phase < config.REPORT_FLASH_PERIOD_S / 2
             for led in self.leds:
                 led.set(int(on))
-            if self.robot.step(config.TIME_STEP_MS) == -1:
+            if self.robot.step(self.time_step_ms) == -1:
                 return
         for led in self.leds:
             led.set(0)
@@ -454,7 +459,7 @@ def main() -> None:
     robot = Robot()
     scout = Scout(robot, parse_robot_id(sys.argv))
     try:
-        while robot.step(config.TIME_STEP_MS) != -1:
+        while robot.step(scout.time_step_ms) != -1:
             scout.step()
     finally:
         scout.close()

@@ -82,13 +82,15 @@ def decode(text: str) -> dict | None:
     return msg
 
 
-def init(emitter: "Emitter", receiver: "Receiver", robot_id: int) -> None:
+def init(emitter: "Emitter", receiver: "Receiver", robot_id: int, time_step_ms: int) -> None:
     """Set up the radio. Call once before send() or receive_all().
 
     Args:
         emitter: The robot's radio emitter device.
         receiver: The robot's radio receiver device.
         robot_id: Id of this robot, used to ignore its own messages.
+        time_step_ms: Simulation time step in milliseconds; the receiver is
+            sampled at this rate.
     """
     global _emitter, _receiver, _robot_id
     _emitter = emitter
@@ -96,7 +98,7 @@ def init(emitter: "Emitter", receiver: "Receiver", robot_id: int) -> None:
     _robot_id = robot_id
     emitter.setChannel(config.RADIO_CHANNEL)
     receiver.setChannel(config.RADIO_CHANNEL)
-    receiver.enable(config.TIME_STEP_MS)
+    receiver.enable(time_step_ms)
 
 
 def send(msg: dict) -> None:

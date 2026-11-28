@@ -84,11 +84,17 @@ def survivor_position(pose: Pose, detection: Detection) -> tuple[float, float]:
     )
 
 
-def init(camera: "Camera") -> None:
-    """Set up the camera. Call once before detect_survivor()."""
+def init(camera: "Camera", time_step_ms: int) -> None:
+    """Set up the camera. Call once before detect_survivor().
+
+    Args:
+        camera: The robot's camera device.
+        time_step_ms: Simulation time step in milliseconds; a new image is
+            taken at this rate.
+    """
     global _camera
     _camera = camera
-    camera.enable(config.TIME_STEP_MS)
+    camera.enable(time_step_ms)
 
 
 def detect_survivor() -> Detection | None:

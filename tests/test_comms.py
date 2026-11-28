@@ -75,7 +75,7 @@ def test_send_and_receive_skip_own_messages() -> None:
     other = comms.encode(comms.make_message("status", 2, 1.0, state="EXPLORE"))
     emitter = FakeEmitter()
     receiver = FakeReceiver([own, "garbage", other])
-    comms.init(emitter, receiver, robot_id=1)  # pyright: ignore[reportArgumentType]
+    comms.init(emitter, receiver, robot_id=1, time_step_ms=32)  # pyright: ignore[reportArgumentType]
 
     messages = comms.receive_all()
     assert [m["robot"] for m in messages] == [2]

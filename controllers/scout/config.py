@@ -9,10 +9,6 @@ This module uses no devices and imports nothing from Webots.
 
 # --- shared ------------------------------------------------------------------
 
-# Basic simulation step. Must match WorldInfo.basicTimeStep in the world files
-# (written by scripts/gen_maze.py, which also uses 32 ms).
-TIME_STEP_MS = 32
-
 # Robot ids. The worlds pass the id as the controller's first argument
 # (controllerArgs "1" / "2", set by scripts/gen_maze.py).
 ROBOT_IDS = (1, 2)
@@ -58,11 +54,17 @@ JUNCTION_MATCH_RADIUS_M = 0.10
 
 # Survivor detection by camera (SPEC §1). The camera image is BGRA, 0-255.
 RED_MIN_VALUE = 120  # red channel must be at least this bright
-RED_MARGIN = 60  # red must exceed green and blue by this much
+# Red must exceed green and blue by this much. Keep it above about 45: the
+# wooden floor reaches red - green = 41 (measured by A), and 60 gave no false
+# detections on the floor or the walls.
+RED_MARGIN = 60
 SURVIVOR_MIN_AREA_PX = 12  # smaller red blobs are treated as noise
 # Calibration constant of the area model area_px = K / distance_m**2.
-# Placeholder; measure the blob area of a survivor at a known distance.
-SURVIVOR_AREA_COEFF_PX_M2 = 4.0
+# Measured by A in Webots R2025a (blob area of a survivor at known distances,
+# 25 cm corridors): K = 21.7 at 0.15 m, 21.0 at 0.20 m, 21.4 at 0.30 m and
+# 19.5 at 0.50 m. In corridors narrower than 15 cm it drops (about 18-19 at
+# 12.5 cm), so re-measure it if the corridor width changes.
+SURVIVOR_AREA_COEFF_PX_M2 = 21.0
 SURVIVOR_REPORT_DIST_M = 0.15  # "found" only when this close (SPEC §1)
 SURVIVOR_SAME_RADIUS_M = 0.15  # sightings closer than this are one survivor
 
@@ -82,8 +84,8 @@ RECEIVER_NAME = "receiver"
 RADIO_CHANNEL = 1
 MESSAGE_VERSION = 1
 
-# Camera and LEDs (SPEC §5). TODO(§14): confirm names; the e-puck ring LEDs
-# are led0..led7 in Webots R2025a.
+# Camera and LEDs (SPEC §5). In the R2025a E-puck PROTO, led0..led7 are the
+# ring LEDs (led8 is the body LED, led9 the front LED).
 CAMERA_NAME = "camera"
 LED_NAMES = tuple(f"led{i}" for i in range(8))
 
