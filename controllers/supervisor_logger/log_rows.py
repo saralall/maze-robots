@@ -3,14 +3,18 @@
 Kept free of any Webots import so that it can be tested with pytest.
 Devices used: none (the Supervisor reads positions in supervisor_logger.py).
 
-The column names are a subset of the SPEC section 8 log columns, so the analysis
-can join these rows with the robots' own logs on (run_id, t, robot).
+The supervisor writes its own file, separate from the robots' logs. Its columns
+are the SPEC section 8 key columns (run_id, t, robot), the true position
+(true_x, true_y) and one extra column that section 8 does not list:
+true_heading. The analysis joins these rows with the robots' own logs on
+(run_id, robot) and the nearest t.
 True positions are for logging only; robots must never navigate with them.
 """
 
 import math
 
-# Subset of the SPEC section 8 per-step columns that only a Supervisor can know.
+# The values only a Supervisor can know; true_heading is an extra column for
+# measuring the robots' heading error (SPEC section 11, T5).
 CSV_COLUMNS = ("run_id", "t", "robot", "true_x", "true_y", "true_heading")
 
 
@@ -30,19 +34,43 @@ def heading_from_matrix(orientation: list[float]) -> float:
     return math.atan2(orientation[3], orientation[0])
 
 
+def next_log_time(target_s: float, t_s: float, period_s: float) -> float:
+    """Move the next logging time forward by whole periods, past the current time.
+
+    The target is advanced from the previous target, not from the current time.
+    With 32 ms steps the first step at or after a 0.1 s target is up to 32 ms
+    late; restarting the period from that late step (t + 0.1 s) would add the
+    delay every time and give a row only every ~0.128 s. Advancing the target
+    keeps the average spacing at exactly one period.
+
+    Args:
+        target_s: The logging time that has just been reached, in seconds.
+        t_s: Current simulation time in seconds.
+        period_s: Logging period in seconds.
+
+    Returns:
+        The next logging time in seconds, always later than t_s.
+    """
+    # A loop rather than one step, so a long pause (e.g. a slow step) never
+    # makes the logger write several rows at once to catch up.
+    while target_s <= t_s:
+        target_s += period_s
+    return target_s
+
+
 def make_row(
     run_id: str,
     t_s: float,
-    robot: str,
+    robot: int,
     position_m: list[float],
     orientation: list[float],
-) -> tuple[str, float, str, float, float, float]:
+) -> tuple[str, float, int, float, float, float]:
     """Build one log row for one robot at one time.
 
     Args:
         run_id: Identifier of this simulation run.
         t_s: Simulation time in seconds.
-        robot: Robot name, e.g. "ROBOT_1".
+        robot: Robot id, 1 or 2, the same number the scout controllers log.
         position_m: World position (x, y, z) in metres from ``Node.getPosition()``.
         orientation: The 9 rotation-matrix elements from ``Node.getOrientation()``.
 
