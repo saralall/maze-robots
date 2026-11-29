@@ -233,3 +233,6 @@ __marimo__/
 
 # Raw per-step logs from the supervisor logger (summary CSVs and charts are committed)
 results/true_*.csv
+# Raw per-run logs of the scouts (summary CSVs and charts are committed)
+results/scout_*.csv
+results/survivors_*.csv

@@ -1,6 +1,6 @@
-"""Small data types shared by the motion, sensing, vision and mapping modules.
+"""Small data types shared by the motion, vision and decision modules.
 
-They live in their own pure module so that `mapping.py` and the tests can use
+They live in their own pure module so that pure modules and the tests can use
 them without importing Webots. The module is not called `types.py` because
 Webots puts the controller folder on `sys.path`, where that name would hide
 Python's built-in `types` module.
@@ -25,21 +25,6 @@ class Pose:
     x: float
     y: float
     heading: float
-
-
-@dataclass(frozen=True)
-class Openings:
-    """Which sides of the robot have no wall, relative to its heading.
-
-    Attributes:
-        front: True if the way ahead is open.
-        left: True if there is an opening on the left.
-        right: True if there is an opening on the right.
-    """
-
-    front: bool
-    left: bool
-    right: bool
 
 
 @dataclass(frozen=True)
