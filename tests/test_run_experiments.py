@@ -48,3 +48,23 @@ def test_robot_2_fails_only_in_t8() -> None:
     assert run_experiments.finishers("T8") == [1]
     assert run_experiments.finishers("T6") == [1]
     assert run_experiments.finishers("T3") == [1, 2]
+
+
+def test_exploratory_setups_change_one_setting_of_t3() -> None:
+    """V*, W*, G* and N* are T3 plus overrides, marked as experiments; T1-T8 verify the design."""
+    assert run_experiments.kind("T8") == "verification"
+    assert run_experiments.kind("V12") == "experiment"
+    assert run_experiments.setting("V12", "CRUISE_SPEED_M_S") == 0.12
+    assert run_experiments.setting("T3", "CRUISE_SPEED_M_S") == 0.08  # the config default
+    assert run_experiments.setting("W095", "RIGHT_TARGET_IR") == 95.0
+    assert run_experiments.setting("G20", "P_GAIN_M_S_PER_IR") == 2 * run_experiments.setting("T3", "P_GAIN_M_S_PER_IR")
+    assert run_experiments.SETUPS["N3"]["overrides"][:2] == run_experiments.SETUPS["T3"]["overrides"]
+    assert all("-" not in name for name in run_experiments.SETUPS)  # the run id is split on "-"
+
+
+def test_noise_levels_grow() -> None:
+    """Every noise value grows from one level to the next, starting above 0."""
+    levels = run_experiments.NOISE_LEVELS
+    for name in levels[1]:
+        values = [levels[i][name] for i in sorted(levels)]
+        assert 0 < values[0] and values == sorted(values)

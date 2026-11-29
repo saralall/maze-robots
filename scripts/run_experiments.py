@@ -21,6 +21,16 @@ Setups (SPEC §11):
         robot 1 has to finish.
 T5 (odometry vs true position) needs no runs of its own: every run logs both.
 
+These setups verify the design. The "exploratory" experiments below vary one
+thing of T3 at a time; a failure there is a result, not a bug, so the runner
+prints "FAIL (allowed)" and it does not change the exit code:
+    V06..V16    cruise speed 0.06..0.16 m/s (T3 is 0.08)
+    W095, W125  right-wall setpoint RIGHT_TARGET_IR 95 / 125 (T3 is 110)
+    G05, G20    P gain x0.5 / x2 (T3 is x1)
+    N1..N4      extra sensor noise, growing levels (NOISE_LEVELS; T3 is level 0)
+Settings equal to T3 (V08, W110, G10, N0) are not run again: T3 is the reference.
+Setup names have no "-", because the run id is split on it.
+
 Run id: <layout>-<setup>-<seed as two digits>, e.g. maze_b-T2-03 (SPEC §8). Each run
 writes results/true_<run_id>.csv (supervisor), results/scout_<run_id>_r<id>.csv and
 results/survivors_<run_id>_r<id>.csv (scouts). After the runs, the analysis
@@ -50,6 +60,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import run_motion_tests  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
 
+sys.path.insert(0, str(ROOT / "controllers" / "scout"))
+import config as scout_config  # the scout's defaults, for the summary columns
+
 RESULTS_DIR = ROOT / "results"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")
 # Per setup: robot 1 alone or both robots, and the config overrides for the scouts.
@@ -62,6 +75,34 @@ SETUPS = {
     "T7": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "delay_per_seed_s": 6.0},
     "T8": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "robot_2_fail_at_s": 40.0},
 }
+T3_OVERRIDES = SETUPS["T3"]["overrides"]
+# Extra sensor noise per level (names from controllers/scout/config.py). Each level
+# roughly doubles the last. Encoder noise is per 32 ms step, in which a wheel turns
+# about 0.12 rad at 0.08 m/s; the systematic errors (wheel scale, compass bias) are
+# what odometry can't average out.
+NOISE_LEVELS = {
+    1: {"NOISE_ENC_STD_RAD": 0.002, "WHEEL_SCALE_ERROR": 0.005, "COMPASS_NOISE_STD_RAD": 0.01,
+        "COMPASS_BIAS_RAD": 0.005, "IR_NOISE_REL": 0.02},
+    2: {"NOISE_ENC_STD_RAD": 0.005, "WHEEL_SCALE_ERROR": 0.01, "COMPASS_NOISE_STD_RAD": 0.02,
+        "COMPASS_BIAS_RAD": 0.01, "IR_NOISE_REL": 0.05},
+    3: {"NOISE_ENC_STD_RAD": 0.01, "WHEEL_SCALE_ERROR": 0.02, "COMPASS_NOISE_STD_RAD": 0.05,
+        "COMPASS_BIAS_RAD": 0.02, "IR_NOISE_REL": 0.1},
+    4: {"NOISE_ENC_STD_RAD": 0.02, "WHEEL_SCALE_ERROR": 0.04, "COMPASS_NOISE_STD_RAD": 0.1,
+        "COMPASS_BIAS_RAD": 0.04, "IR_NOISE_REL": 0.2},
+}
+for _speed in (0.06, 0.10, 0.12, 0.14, 0.16):
+    SETUPS[f"V{round(_speed * 100):02d}"] = {
+        "solo": False, "overrides": [*T3_OVERRIDES, f"CRUISE_SPEED_M_S={_speed}"], "exploratory": True}
+for _target in (95, 125):
+    SETUPS[f"W{_target:03d}"] = {
+        "solo": False, "overrides": [*T3_OVERRIDES, f"RIGHT_TARGET_IR={_target}.0"], "exploratory": True}
+for _name, _factor in (("G05", 0.5), ("G20", 2.0)):
+    SETUPS[_name] = {
+        "solo": False, "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"], "exploratory": True}
+for _level, _noise in NOISE_LEVELS.items():
+    SETUPS[f"N{_level}"] = {
+        "solo": False, "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
+        "exploratory": True, "noise_level": _level}
 # The supervisor stops logging at 300 s (SPEC §1); 299 s is the last full sample.
 SIM_SECONDS = 299.0
 POLL_INTERVAL_S = 1.0  # how often the logs are checked while Webots runs
@@ -78,6 +119,28 @@ def run_id_for(layout: str, setup: str, seed: int) -> str:
 def start_delay_s(setup: str, seed: int) -> float:
     """Return robot 2's start delay in seconds for a setup and seed (0 if it starts at once)."""
     return SETUPS[setup].get("delay_per_seed_s", 0.0) * seed
+
+
+def setting(setup: str, name: str) -> float:
+    """Return a scout setting's value in a setup: its override, else the config.py default.
+
+    Args:
+        setup: Setup id, a key of SETUPS.
+        name: Name of a numeric setting in controllers/scout/config.py.
+
+    Returns:
+        The value used in that setup's runs.
+    """
+    for item in SETUPS[setup]["overrides"]:
+        key, value = item.split("=", 1)
+        if key == name:
+            return float(value)
+    return float(getattr(scout_config, name))
+
+
+def kind(setup: str) -> str:
+    """Return "experiment" for the exploratory setups and "verification" for the others."""
+    return "experiment" if SETUPS[setup].get("exploratory") else "verification"
 
 
 def robot2_fail_s(setup: str) -> float:
@@ -234,11 +297,12 @@ def main(argv: list[str]) -> int:
         argv: Command line arguments (without the program name).
 
     Returns:
-        Process exit code: 0 if every run passed, else 1.
+        Process exit code: 0 if every run passed or failed as allowed, else 1.
     """
     parser = argparse.ArgumentParser(description="Run the scout experiments headless in Webots.")
     parser.add_argument("--layouts", nargs="+", default=list(LAYOUTS), choices=LAYOUTS)
-    parser.add_argument("--setups", nargs="+", default=list(SETUPS), choices=list(SETUPS))
+    parser.add_argument("--setups", nargs="+", default=[s for s in SETUPS if kind(s) == "verification"],
+                        choices=list(SETUPS), help="default: the verification setups T1-T8")
     parser.add_argument("--seeds", type=int, default=5, help="runs per setup and layout (seeds 1..N)")
     parser.add_argument("--first-seed", type=int, default=1, help="first seed (to add runs later)")
     parser.add_argument("--workers", type=int, default=3, help="Webots instances in parallel")
@@ -265,12 +329,16 @@ def main(argv: list[str]) -> int:
         with ThreadPoolExecutor(max_workers=args.workers) as pool:
             for run in pool.map(one_run, jobs):
                 errors = [ln for ln in run["lines"] if "Traceback" in ln or "Error" in ln]
-                failed += run["verdict"] != "PASS" or bool(errors)
+                result = run["verdict"]
+                if result != "PASS" and kind(run["setup"]) == "experiment" and not errors:
+                    result = result.replace("FAIL", "FAIL (allowed):", 1)  # a result, not a bug
+                else:
+                    failed += result != "PASS" or bool(errors)
                 note = "  ERRORS" if errors else ""
-                print(f"{run['run_id']}: {run['verdict']}, {run['wall_s']:.0f} s real{note}", flush=True)
+                print(f"{run['run_id']}: {result}, {run['wall_s']:.0f} s real{note}", flush=True)
                 for line in run["lines"] if args.verbose or errors else []:
                     print("   ", line)
-    print(f"{len(jobs) - failed}/{len(jobs)} runs passed")
+    print(f"{len(jobs) - failed}/{len(jobs)} runs passed (allowed failures of experiments count as passed)")
     return 1 if failed else 0
 
 

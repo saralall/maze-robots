@@ -153,3 +153,13 @@ LED_NAME = "led8"
 
 # Logging (SPEC §8): one row every N steps (5 x 32 ms = 0.16 s) and on every state change.
 LOG_EVERY_N_STEPS = 5
+
+# --- sensor noise for the robustness experiment (N1-N4) ------------------------
+# The E-puck PROTO has no encoder noise and its IR noise is fixed inside the PROTO,
+# so extra noise is added in sensing.py instead. All 0 = off; then no random number
+# is drawn at all, so runs without noise stay exactly as before.
+NOISE_ENC_STD_RAD = 0.0  # random error added to each wheel's angle change, per step (rad)
+WHEEL_SCALE_ERROR = 0.0  # systematic: the right wheel reads this much too long (0.02 = 2 %)
+COMPASS_NOISE_STD_RAD = 0.0  # random error on every compass heading (rad)
+COMPASS_BIAS_RAD = 0.0  # systematic: constant offset of the compass heading (rad)
+IR_NOISE_REL = 0.0  # random relative error on each IR reading ps0-ps7 (0.05 = 5 %)
