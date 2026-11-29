@@ -6,18 +6,20 @@ compare the robots' own estimates against. It never sends anything to the robots
 Devices used: none of its own; it is a Supervisor and reads the position and
 orientation of the nodes named ROBOT_1 and ROBOT_2 (DEF names set by
 scripts/gen_maze.py). Checked in Webots R2025a batch mode: the logged start
-poses match the layouts. Not yet run with moving robots.
+poses match the layouts; used in every headless motion test and experiment run.
 
-Output: results/true_<world name>.csv, appended to if it already exists.
+Output: results/true_<world name>.csv, appended to if it already exists. Runs
+started from the Webots window all use the run id "dev", so they can't be told
+apart in that file; the experiments use the batch runner, which gives each run its own id.
 Logging stops at the run time limit (SPEC section 1); the simulation itself keeps going.
 """
 
 import csv
-import time
+import sys
 from pathlib import Path
 
 from controller import Supervisor  # pyright: ignore[reportMissingImports]  # ships with Webots
-from log_rows import CSV_COLUMNS, make_row, next_log_time
+from log_rows import CSV_COLUMNS, make_row, next_log_time, run_id_from_args
 
 # How often a row per robot is written, in simulated seconds. Every step would
 # create very large files; 0.1 s is fine enough to see drift and turns.
@@ -39,8 +41,9 @@ def main() -> None:
     # by gen_maze.py), so it is defined in one place only.
     time_step_ms = int(supervisor.getBasicTimeStep())
     world_name = Path(supervisor.getWorldPath()).stem
-    # Wall-clock start time makes the run id unique between repeated runs of one world.
-    run_id = f"{world_name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    # The batch runner passes the shared run id (SPEC section 8) as the first
+    # controller argument, so this log can be joined with the scouts' logs.
+    run_id = run_id_from_args(sys.argv)
 
     # A world may contain only one robot, so keep just the DEF names that exist.
     nodes = {robot_id: supervisor.getFromDef(name) for name, robot_id in ROBOT_IDS.items()}
