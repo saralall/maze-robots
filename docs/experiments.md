@@ -28,6 +28,8 @@ run once in the Webots window and behaved the same.
 - **Runs:** 5 seeds per setup and maze, so 105 runs in total. **Every run succeeded:**
   every survivor was reported, every corridor cell was visited, every robot finished
   before the 300 s limit, and there were no collisions and no hazard entries.
+- **Mission time counts only runs that finished.** A run that stops at the 300 s limit
+  gets no mission time, so failures don't pull the means up.
 - **Measured from the logs:**
   - Mission time: when the last robot reaches DONE.
   - Time until every survivor is reported by either robot.
@@ -47,7 +49,10 @@ run once in the Webots window and behaved the same.
     saw plus the ones it received by radio. The `source` column of
     `survivors_*.csv` tells them apart.
 
-## Results
+## Verification of the design
+
+Setups T1–T8 check that the design works and compare its parts (summary column
+`kind` = `verification`).
 
 ### Mission time, survivors and coverage (T1, T2, T3)
 
@@ -192,12 +197,16 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
     is not needed.
 - **Shape over a round trip:** the error grows on the way out (up to about 5 cm halfway)
   and shrinks on the way back, to under 0.5 cm at the start (T1).
-  - The heading comes from the compass, so it doesn't drift. What is left is a small
-    error in the distance per wheel turn, which always points the same way along a
-    corridor.
-  - On the way back the robot drives the same corridors in the opposite direction, so
-    this error cancels. The other entrance, at the halfway point, is where the error
-    is largest (4.5–4.7 cm in T3).
+  - The heading comes from the compass, so it doesn't drift. What is left is mainly a
+    small, constant error in the distance per wheel turn.
+  - A constant scale error makes the estimate a slightly stretched copy of the true
+    path, so the position error is proportional to the **distance from the start**,
+    not to the distance driven: it is back near 0 after *any* closed route.
+    `odometry_vs_displacement.png` shows this: without extra noise the error is about
+    2.4 cm per metre from the start, on a straight line.
+  - With radio the robots stop at the *other* entrance, close to the largest distance
+    from their start, so that is where the error is largest (4.5–4.7 cm in T3) and
+    where the 30 cm arrival radius matters.
 - **Survivor positions:** reported positions are on average 2.4 cm from the true
   cylinder position.
 
@@ -211,6 +220,89 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
 - A limitation to state in the report: survivor positions and start poses were not
   varied. T6 and T7 add variation of a different kind (a failed partner and a late
   start); in T7 the five runs differ on purpose, one start delay each.
+
+## Experiments
+
+Each experiment changes one setting of T3 (two robots, radio) and keeps everything
+else. A failure here is a result, not a bug (summary column `kind` = `experiment`).
+Settings equal to T3 are not run again; T3 is the reference point in every chart.
+Without extra noise the runs are deterministic, so the sweeps use 2 seeds. The noise
+test uses 5, because there the seed changes the noise.
+
+### Cruise speed (V06–V16)
+
+Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
+
+| Speed (m/s) | 0.06 | 0.08 (T3) | 0.10 | 0.12 | 0.14 | 0.16 |
+|---|---|---|---|---|---|---|
+| Success (all mazes) | 6/6 | 15/15 | 6/6 | 6/6 | 0/6 | 0/6 |
+| Mission time maze_c (s) | 156.4 | 129.2 | 112.7 | 102.9 | – | – |
+| Gap std maze_c (cm) | 0.10 | 0.12 | 0.11 | 0.15 | 0.97 | 0.97 |
+| Closest wall maze_c (cm) | 2.21 | 2.13 | 2.07 | 1.96 | 2.02 | 2.02 |
+
+- **Faster works up to 0.12 m/s:** mission time drops by 20–23 % from 0.08 to 0.12 m/s.
+  The wall gap gets less steady and the robot comes closer to the walls, but stays
+  more than 1.9 cm away.
+- **Above 0.129 m/s it can't steer:** the e-puck's wheels turn at most 6.28 rad/s,
+  which is 0.129 m/s. At 0.14 m/s both wheels are already at that limit, so steering
+  can't speed one wheel up, and 0.14 and 0.16 give exactly the same runs. The robots
+  lose the wall, coverage drops to 62–87 % and no run finishes. There are no
+  collisions: the front IR still stops them.
+- **Conclusion:** 0.08 m/s leaves a large margin. 0.12 m/s would be faster with the
+  same reliability, but bang-bang (T4) was only tested at 0.08.
+
+### Wall setpoint and P gain (W095, W125, G05, G20; maze_a and maze_c)
+
+Charts: `setpoint_gap.png`, `gain_gap_std.png`.
+
+- **The setpoint sets the gap:** a right IR target of 95 / 110 / 125 gives a mean gap of
+  2.7 / 2.4 / 2.2 cm. Both ends make the gap less steady (std about 0.2 cm instead of
+  0.11), and 125 brings the robot to 1.8 cm from a wall. Mission time doesn't change
+  (within 0.1 s), so 110 is a good choice.
+- **The P gain hardly matters in this range:** half or double the gain changes the gap
+  std by at most 0.02 cm. The compass damping term (the "D" part) does most of the work.
+
+### Sensor noise (N1–N4)
+
+Extra noise is added in the controller (`sensing.py`), because the E-puck PROTO has no
+encoder noise and doesn't expose its IR noise. Each level roughly doubles the last
+(`NOISE_LEVELS` in `run_experiments.py`): random encoder error per step, a systematic
+right-wheel scale error (0.5–4 %), random and systematic compass error, and relative IR
+noise (2–20 %). Charts: `noise_success.png`, `noise_final_error.png`,
+`odometry_vs_displacement.png`, `odometry_vs_driven.png`.
+
+| Level | 0 (T3) | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| Success (of 15) | 15 | 15 | 15 | 13 | 0 |
+| Mission time maze_c (s) | 129.2 | 129.9 | 133.1 | 166.0 | – |
+| Gap std (cm) | 0.11 | 0.11 | 0.14 | 0.23 | 0.71 |
+| Collisions (all runs) | 0 | 0 | 0 | 0 | 16 |
+
+- **Robust up to level 2** (encoder noise 0.005 rad per step, wheel scale 1 %, compass
+  noise 0.02 rad and bias 0.01 rad, IR noise 5 %): every run succeeds and takes at most
+  4 % longer.
+- **Level 3 slows the robots down** (+24 to +34 % mission time, counting only the runs
+  that finished) because the noisy readings trigger extra corrections and turns. 2 of
+  5 runs in maze_b time out.
+- **Level 4 breaks the wall following:** IR noise of 20 % and compass noise of 0.1 rad
+  make the robot lose the wall and touch it. No run finishes.
+- **Odometry is not what breaks:** the final odometry error stays at 4–8 cm at every
+  level, far below the 30 cm arrival radius. The weak point is the IR and compass noise
+  in the wall follower, not the position estimate.
+- **Error vs distance:** without extra noise, and up to level 2, the error grows on a
+  straight line with the distance from the start (`odometry_vs_displacement.png`).
+  Against the distance driven (`odometry_vs_driven.png`) it zig-zags: it shrinks each
+  time the robot drives back towards the start, e.g. out of a dead end. At level 3 the line is steeper, because
+  the systematic errors (wheel scale, compass bias) are larger.
+
+### Rescue map (analysis only)
+
+`analysis/rescue_map.py` turns the survivor reports into what rescuers would need:
+a floor plan with the reported survivors and the shortest walkable route to each one
+from the nearer entrance (`rescue_map_maze_*.png`, from the T3 seed 1 run). The route
+is a breadth-first search over the layout grid with walls and hazards blocked. The
+robots themselves build no map. Every reported position lands in the right cell (the
+survivor position error is about 2.4 cm), so every route ends at the true survivor.
 
 ## Observations made while testing (worth a paragraph in the report)
 
@@ -230,4 +322,9 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
 uv run python scripts/run_experiments.py --seeds 5   # 105 runs, about 30 min with 3 parallel Webots
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
+uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
+# experiments (about 25 min):
+uv run python scripts/run_experiments.py --setups N1 N2 N3 N4 --seeds 5
+uv run python scripts/run_experiments.py --setups V06 V10 V12 V14 V16 --seeds 2
+uv run python scripts/run_experiments.py --setups W095 W125 G05 G20 --layouts maze_a maze_c --seeds 2
 ```

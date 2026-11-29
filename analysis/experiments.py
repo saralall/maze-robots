@@ -14,7 +14,9 @@ Metrics (per run):
     success              every robot reached DONE before the time limit, every
                          survivor was reported by a robot's own camera, and every
                          drivable cell was visited.
-    time_s               mission time: when the last robot reached DONE.
+    time_s               mission time: when the last robot reached DONE. Empty if a
+                         robot only stopped at the time limit (not a real finish),
+                         so failed runs don't pull the means towards 300 s.
     time_all_survivors_s when the last survivor was first reported by either robot.
     time_full_coverage_s when the last drivable cell was first visited by either robot.
     coverage_pct         share of drivable cells (not walls, not hazards) visited.
@@ -35,6 +37,11 @@ Metrics (per run):
                          entrance (T3, T6, T7, T8); blank if no robot waited.
     robot2_fail_s        when robot 2 broke down (T8; 0 in the other setups). Then
                          only robot 1 must reach DONE, and time_s is its finish.
+    kind                 "verification" (T1-T8: does the design work?) or
+                         "experiment" (V*, W*, G*, N*: one setting of T3 varied).
+    cruise_speed_m_s, right_target_ir, p_gain
+                         the scout settings of the run (override or config default).
+    noise_level          extra sensor noise level (N1-N4; 0 = none).
 
 True positions are used here only, for judging; the robots never see them.
 Devices used: none. Pure Python.
@@ -75,6 +82,7 @@ SUMMARY_COLUMNS = (
     "seed", "n_robots", "n_survivors", "time_all_survivors_s", "time_full_coverage_s", "coverage_pct",
     "survivor_pos_error_m", "max_pose_error_m", "final_pose_error_m", "min_clearance_cm",
     "gap_mean_cm", "gap_std_cm", "robot2_delay_s", "wait_partner_s", "robot2_fail_s",
+    "kind", "cruise_speed_m_s", "right_target_ir", "p_gain", "noise_level",
 )
 
 Pose = tuple[float, float, float, float]  # t_s, x_m, y_m, heading_rad
@@ -141,19 +149,34 @@ def pose_errors(scout_rows: list[dict[str, str]], true_poses: list[Pose]) -> lis
     """
     if not true_poses:
         return []
-    times = [p[0] for p in true_poses]
+    times = [p[0] for p in true_poses]  # once, not per row: a run has thousands of rows
     errors = []
     for row in scout_rows:
         t = float(row["t"])
-        i = min(max(bisect.bisect_left(times, t), 1), len(times) - 1)
-        if len(times) == 1:
-            true_xy = true_poses[0][1:3]
-        else:
-            (t0, x0, y0, _), (t1, x1, y1, _) = true_poses[i - 1], true_poses[i]
-            share = 0.0 if t1 == t0 else min(max((t - t0) / (t1 - t0), 0.0), 1.0)
-            true_xy = (x0 + share * (x1 - x0), y0 + share * (y1 - y0))
+        true_xy = true_xy_at(true_poses, t, times)
         errors.append((t, math.dist((float(row["est_x"]), float(row["est_y"])), true_xy)))
     return errors
+
+
+def true_xy_at(true_poses: list[Pose], t: float, times: list[float] | None = None) -> tuple[float, float]:
+    """True (x, y) in metres at time t, interpolated linearly between the two samples around it.
+
+    Args:
+        true_poses: One robot's true poses in time order (at least one).
+        t: Time in seconds; before the first or after the last sample the end sample is used.
+        times: The poses' times, if the caller already has them (saves time in loops).
+
+    Returns:
+        The interpolated true position.
+    """
+    if times is None:
+        times = [p[0] for p in true_poses]
+    if len(times) == 1:
+        return true_poses[0][1], true_poses[0][2]
+    i = min(max(bisect.bisect_left(times, t), 1), len(times) - 1)
+    (t0, x0, y0, _), (t1, x1, y1, _) = true_poses[i - 1], true_poses[i]
+    share = 0.0 if t1 == t0 else min(max((t - t0) / (t1 - t0), 0.0), 1.0)
+    return x0 + share * (x1 - x0), y0 + share * (y1 - y0)
 
 
 def hugging_gaps_m(layout: "gen_maze.Layout", poses: list[Pose]) -> list[float]:
@@ -246,7 +269,9 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     # Mission time: the last robot to finish. After a breakdown (T8) robot 2 never
     # finishes, so only robot 1 counts.
     done = [done_time(scout[r]) for r in robot_ids if r in run_experiments.finishers(setup)]
-    time_s = max(done) if all(d is not None for d in done) else None  # pyright: ignore[reportArgumentType]
+    # A scout also goes to DONE when the time is up; that is no finish.
+    finished = all(d is not None and d < TIME_LIMIT_S for d in done)
+    time_s = max(done) if finished else None  # pyright: ignore[reportArgumentType]
 
     # Survivors.
     survivor_cells = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)
@@ -313,6 +338,11 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "robot2_delay_s": run_experiments.start_delay_s(setup, int(seed)),
         "wait_partner_s": rounded(max(waits) if waits else None, 2),
         "robot2_fail_s": run_experiments.robot2_fail_s(setup),
+        "kind": run_experiments.kind(setup),
+        "cruise_speed_m_s": run_experiments.setting(setup, "CRUISE_SPEED_M_S"),
+        "right_target_ir": run_experiments.setting(setup, "RIGHT_TARGET_IR"),
+        "p_gain": run_experiments.setting(setup, "P_GAIN_M_S_PER_IR"),
+        "noise_level": run_experiments.SETUPS[setup].get("noise_level", 0),
     }
 
 
@@ -346,7 +376,8 @@ def aggregate(rows: list[dict]) -> list[dict]:
     out = []
     for key in sorted({(r["layout"], r["setup"], float(r["robot2_delay_s"])) for r in rows}):
         group = [r for r in rows if (r["layout"], r["setup"], float(r["robot2_delay_s"])) == key]
-        row: dict = {"layout": key[0], "setup": key[1], "robot2_delay_s": key[2], "runs": len(group),
+        row: dict = {"layout": key[0], "setup": key[1], "kind": group[0].get("kind", ""), "robot2_delay_s": key[2],
+                     "runs": len(group),
                      "success_rate": round(sum(str(r["success"]) == "True" for r in group) / len(group), 3),
                      "collisions": sum(int(r["collisions"]) for r in group),
                      "hazard_entries": sum(int(r["hazard_entries"]) for r in group)}
@@ -368,7 +399,7 @@ def write_csv(path: Path, rows: list[dict], columns: tuple[str, ...] | list[str]
 
 def main() -> int:
     """Summarise every run found in results/ and write the two summary CSVs."""
-    run_ids = sorted(p.name[len("true_"):-len(".csv")] for p in RESULTS_DIR.glob("true_maze_?-T?-??.csv"))
+    run_ids = sorted(p.name[len("true_"):-len(".csv")] for p in RESULTS_DIR.glob("true_maze_?-*-??.csv"))
     rows = [row for run_id in run_ids if (row := summarize_run(run_id)) is not None]
     if not rows:
         print("no experiment runs found in results/")

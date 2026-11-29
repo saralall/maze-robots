@@ -10,6 +10,15 @@ run logs, and writes PNG charts to results/charts/:
     wall_gap.png             right-wall gap while hugging, P (T3) vs bang-bang (T4)
     pose_error.png           odometry error over time, one T1 run per layout (T5)
     trajectory_<layout>.png  estimated vs true path of robot 1 in one T1 run
+    speed_time.png, speed_gap_std.png, speed_clearance.png
+                             speed sweep (T3 + V*): mission time, gap spread, closest wall
+    setpoint_gap.png, gain_gap_std.png
+                             wall setpoint sweep (T3 + W*) and P gain sweep (T3 + G*)
+    noise_success.png, noise_final_error.png
+                             extra sensor noise (T3 = level 0, N1-N4)
+    odometry_vs_displacement.png, odometry_vs_driven.png
+                             odometry error against the distance from the start and
+                             against the distance driven (T3 and N1-N4, maze_c, robot 1)
     staggered_start.png      mission time vs robot 2's start delay (T3 at 0 s, T7)
 
 Setups always keep the same colour (T1 blue, T2 orange, T3 aqua, T4 yellow,
@@ -21,6 +30,7 @@ Usage:
 """
 
 import csv
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -203,6 +213,94 @@ def trajectory_chart(layout_name: str) -> None:
     plt.close(fig)
 
 
+def sweep_chart(rows: list[dict[str, str]], prefix: str, x_column: str, metric: str,
+                title: str, xlabel: str, ylabel: str, filename: str, fail_y: float | None = None) -> None:
+    """Line chart of one metric against one varied setting, one line per layout.
+
+    T3 is the reference point of every sweep (its setting is the default), so it is
+    included. A point is the mean over the runs with that setting; success is
+    counted as 1 and failure as 0, and an empty metric (e.g. no mission time
+    because the run failed) is left out of the mean.
+
+    Args:
+        rows: Summary rows.
+        prefix: Setup name prefix of the sweep, e.g. "V" (plus T3).
+        x_column: Summary column of the varied setting, e.g. "cruise_speed_m_s".
+        metric: Summary column to plot, or "success".
+        title: Chart title.
+        xlabel: x axis label.
+        ylabel: y axis label.
+        filename: PNG name in results/charts/.
+        fail_y: If given, a setting where no run has a value (e.g. no run finished)
+            is marked with an x at this height instead of being left out silently.
+    """
+    fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
+    failed: set[float] = set()
+    for layout in LAYOUTS:
+        points: dict[float, list[float]] = {}
+        for r in rows:
+            if r["layout"] == layout and (r["setup"] == "T3" or r["setup"].startswith(prefix)):
+                value = (r["success"] == "True") if metric == "success" else r[metric]
+                values = points.setdefault(float(r[x_column]), [])
+                if value != "":
+                    values.append(float(value))
+        measured = sorted(x for x, v in points.items() if v)
+        if len(measured) > 1:
+            ax.plot(measured, [statistics.fmean(points[x]) for x in measured], "o-", color=LAYOUT_COLOURS[layout],
+                    linewidth=1.5, markersize=4, label=layout)
+        failed |= {x for x, v in points.items() if not v}
+    if fail_y is not None and failed:
+        # One grey mark per setting: the layouts' marks would lie on top of each other.
+        ax.plot(sorted(failed), [fail_y] * len(failed), "x", color=MUTED, markersize=8,
+                label="no run finished (any maze)")
+    style(ax, title, ylabel)
+    ax.set_xlabel(xlabel, color=MUTED)
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(CHARTS_DIR / filename)
+    plt.close(fig)
+
+
+def odometry_charts(layout: str = "maze_c") -> None:
+    """Odometry error against the distance from the start and against the distance driven.
+
+    Uses robot 1 of seed 1 in T3 (no extra noise) and N1-N4, one line per noise
+    level. The heading comes from the compass, so it does not drift; position errors
+    from systematic causes (wheel scale, compass bias) grow with the displacement
+    from the start, random ones roughly with the square root of the distance driven.
+
+    Args:
+        layout: The maze to use; maze_c has the longest routes.
+    """
+    figures = {key: plt.subplots(figsize=(7, 3.6), dpi=150) for key in ("displacement", "driven")}
+    for level, setup in enumerate(("T3", "N1", "N2", "N3", "N4")):
+        run_id = f"{layout}-{setup}-01"
+        scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
+        true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+        if not scout or not true:
+            continue
+        start = true[0][1:3]
+        errors = experiments.pose_errors(scout, true)
+        times = [pose[0] for pose in true]
+        true_xy = [experiments.true_xy_at(true, float(r["t"]), times) for r in scout]
+        x_values = {
+            "displacement": [math.dist(start, xy) for xy in true_xy],
+            "driven": [float(r["distance_m"]) for r in scout],
+        }
+        colour = plt.get_cmap("viridis")(level / 4)
+        for key, (_, ax) in figures.items():
+            ax.plot(x_values[key], [e * 100 for _, e in errors], ".", color=colour, markersize=1.5,
+                    label="no extra noise" if level == 0 else f"noise level {level}")
+    labels = {"displacement": "distance from the start (m)", "driven": "distance driven (m)"}
+    for key, (fig, ax) in figures.items():
+        style(ax, f"Odometry error vs {labels[key].split(' (')[0]} ({layout}, robot 1)", "position error (cm)")
+        ax.set_xlabel(labels[key], color=MUTED)
+        ax.legend(frameon=False, fontsize=8, markerscale=6)
+        fig.tight_layout()
+        fig.savefig(CHARTS_DIR / f"odometry_vs_{key}.png")
+        plt.close(fig)
+
+
 def main() -> int:
     """Draw every chart from results/summary.csv and the raw logs."""
     summary = RESULTS_DIR / "summary.csv"
@@ -224,6 +322,21 @@ def main() -> int:
     pose_error_chart()
     for layout in LAYOUTS:
         trajectory_chart(layout)
+    sweep_chart(rows, "V", "cruise_speed_m_s", "time_s", "Mission time vs cruise speed (T3 + V*)",
+                "cruise speed (m/s)", "seconds (finished runs)", "speed_time.png", fail_y=experiments.TIME_LIMIT_S)
+    sweep_chart(rows, "V", "cruise_speed_m_s", "gap_std_cm", "Spread of the wall gap vs cruise speed",
+                "cruise speed (m/s)", "gap std (cm)", "speed_gap_std.png")
+    sweep_chart(rows, "V", "cruise_speed_m_s", "min_clearance_cm", "Closest approach to a wall vs cruise speed",
+                "cruise speed (m/s)", "min clearance (cm)", "speed_clearance.png")
+    sweep_chart(rows, "W", "right_target_ir", "gap_mean_cm", "Mean wall gap vs setpoint (T3 + W*)",
+                "right IR setpoint (raw reading)", "gap mean (cm)", "setpoint_gap.png")
+    sweep_chart(rows, "G", "p_gain", "gap_std_cm", "Spread of the wall gap vs P gain (T3 + G*)",
+                "P gain (m/s per IR count)", "gap std (cm)", "gain_gap_std.png")
+    sweep_chart(rows, "N", "noise_level", "success", "Success rate vs extra sensor noise (T3 = level 0)",
+                "noise level", "success rate", "noise_success.png")
+    sweep_chart(rows, "N", "noise_level", "final_pose_error_m", "Odometry error at the finish vs sensor noise",
+                "noise level", "final position error (m)", "noise_final_error.png")
+    odometry_charts()
     print(f"charts written to {CHARTS_DIR.relative_to(ROOT)}/")
     return 0
 

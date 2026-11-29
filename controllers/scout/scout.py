@@ -109,7 +109,8 @@ class Scout:
         other = start_pose_for(self.layout, partner_id)
         self.other_entrance = (other.x, other.y)
 
-        self.sensors = SensorReader(robot, self.time_step_ms)
+        # Each robot gets its own noise seed, so the two robots' noise differs.
+        self.sensors = SensorReader(robot, self.time_step_ms, config.SEED * 10 + robot_id)
         self.motors = [get_device(robot, f"{side} wheel motor", Motor) for side in ("left", "right")]
         for motor in self.motors:
             motor.setPosition(float("inf"))  # velocity control

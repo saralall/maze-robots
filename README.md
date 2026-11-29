@@ -346,7 +346,10 @@ Settings can be changed for one run with extra `controllerArgs` entries of the f
 uv run python scripts/run_experiments.py --seeds 5   # T1-T8 on all mazes, about 30 min
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
+uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
 ```
+
+The experiments that vary one setting of T3 (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`) are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
 
 The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8 only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on. Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
 

@@ -11,12 +11,19 @@ Devices used (SPEC §5): ps0-ps7 (IR), gs0-gs2 (floor), compass, and the
 The hazard check itself is in motion.WallFollower, which needs several low floor
 readings in a row (config.HAZARD_CONFIRM_STEPS), so this module has no separate
 on_hazard() function.
+
+For the robustness experiment (N1-N4) it can add extra sensor noise, set in
+config.py (all 0 by default). A noise value of 0 draws no random number, so the
+default runs are unchanged.
 """
+
+import random
 
 from controller import Compass, DistanceSensor, PositionSensor, Robot  # pyright: ignore[reportMissingImports]
 from controller.device import Device  # pyright: ignore[reportMissingImports]
 
-from motion import Sensors, heading_from_compass
+import config
+from motion import Sensors, heading_from_compass, wrap_angle
 
 
 def get_device[T: Device](robot: Robot, name: str, kind: type[T]) -> T:
@@ -45,13 +52,15 @@ def get_device[T: Device](robot: Robot, name: str, kind: type[T]) -> T:
 class SensorReader:
     """Holds the sensor devices and reads them once per step."""
 
-    def __init__(self, robot: Robot, time_step_ms: int) -> None:
+    def __init__(self, robot: Robot, time_step_ms: int, noise_seed: int = 0) -> None:
         """Find and enable every sensor the motion layer needs.
 
         Args:
             robot: The Webots robot.
             time_step_ms: Simulation time step in milliseconds; each sensor gives a
                 new value at this rate.
+            noise_seed: Seed of the extra sensor noise (config NOISE_* values), so a
+                run with noise can be repeated exactly.
         """
         self.ps = [get_device(robot, f"ps{i}", DistanceSensor) for i in range(8)]
         self.gs = [get_device(robot, f"gs{i}", DistanceSensor) for i in range(3)]
@@ -59,14 +68,45 @@ class SensorReader:
         self.wheels = [get_device(robot, f"{side} wheel sensor", PositionSensor) for side in ("left", "right")]
         for device in (*self.ps, *self.gs, self.compass, *self.wheels):
             device.enable(time_step_ms)
+        self.rng = random.Random(noise_seed)
+        # Encoder noise is added to each step's angle change and summed up, like a
+        # real encoder that miscounts now and then; these hold the noisy totals.
+        self.raw_rad = [0.0, 0.0]
+        self.noisy_rad = [0.0, 0.0]
 
     def encoders_rad(self) -> tuple[float, float]:
-        """Return the total angle each wheel has turned, (left, right) in radians."""
-        return self.wheels[0].getValue(), self.wheels[1].getValue()
+        """Return the total angle each wheel has turned, (left, right) in radians.
+
+        With config.NOISE_ENC_STD_RAD or config.WHEEL_SCALE_ERROR above 0 the values
+        carry the extra noise: the right wheel's change is scaled (a wheel that is
+        slightly larger than assumed) and each change gets a random error.
+        """
+        raw = (self.wheels[0].getValue(), self.wheels[1].getValue())
+        if config.NOISE_ENC_STD_RAD <= 0 and config.WHEEL_SCALE_ERROR == 0:
+            return raw
+        for i in (0, 1):
+            delta = raw[i] - self.raw_rad[i]
+            self.raw_rad[i] = raw[i]
+            if i == 1:
+                delta *= 1.0 + config.WHEEL_SCALE_ERROR
+            if config.NOISE_ENC_STD_RAD > 0:
+                delta += self.rng.gauss(0.0, config.NOISE_ENC_STD_RAD)
+            self.noisy_rad[i] += delta
+        return self.noisy_rad[0], self.noisy_rad[1]
 
     def heading_rad(self) -> float:
-        """Return the compass heading in radians, counter-clockwise from east."""
-        return heading_from_compass(self.compass.getValues())
+        """Return the compass heading in radians, counter-clockwise from east.
+
+        Includes config.COMPASS_BIAS_RAD and, if config.COMPASS_NOISE_STD_RAD is above
+        0, a random error; the result stays within -pi..pi.
+        """
+        heading = heading_from_compass(self.compass.getValues())
+        if config.COMPASS_BIAS_RAD == 0 and config.COMPASS_NOISE_STD_RAD <= 0:
+            return heading  # the default path, exactly as before
+        heading += config.COMPASS_BIAS_RAD
+        if config.COMPASS_NOISE_STD_RAD > 0:
+            heading += self.rng.gauss(0.0, config.COMPASS_NOISE_STD_RAD)
+        return wrap_angle(heading)
 
     def read(self, t_s: float, travelled_m: float) -> Sensors:
         """Read all sensors for the wall follower.
@@ -80,8 +120,14 @@ class SensorReader:
         """
         return Sensors(
             t_s=t_s,
-            ps=tuple(device.getValue() for device in self.ps),
+            ps=tuple(self.noisy_ir(device.getValue()) for device in self.ps),
             gs=tuple(device.getValue() for device in self.gs),
             heading_rad=self.heading_rad(),
             travelled_m=travelled_m,
         )
+
+    def noisy_ir(self, value: float) -> float:
+        """Return an IR reading with the extra relative noise (config.IR_NOISE_REL; 0 = unchanged)."""
+        if config.IR_NOISE_REL <= 0:
+            return value
+        return value * (1.0 + self.rng.gauss(0.0, config.IR_NOISE_REL))
