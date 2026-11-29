@@ -140,6 +140,13 @@ def test_each_robot_gets_its_id_as_controller_argument() -> None:
     assert 'controllerArgs [\n    "2"\n  ]' in robot_2
 
 
+def test_robots_run_the_scout_by_default() -> None:
+    """Maze worlds start the scout on both robots; the dev worlds can ask for no controller."""
+    layout = gen_maze.parse_layout(TWO_ROBOTS)
+    assert gen_maze.build_world(layout).count('controller "scout"') == 2
+    assert gen_maze.build_world(layout, robot_controller="<none>").count('controller "<none>"') == 2
+
+
 def test_hazard_is_drivable_but_detectable() -> None:
     """The hazard keeps a bounding object (floor sensors need it) whose top is barely above the floor.
 
