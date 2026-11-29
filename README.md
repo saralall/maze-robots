@@ -359,10 +359,10 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 
 ```text
 .
-├── analysis/             # Judging runs from the logs: metrics, summary CSVs, charts
+├── analysis/             # Judging runs from the logs: metrics, summary CSVs, charts, rescue map
 ├── controllers/          # Robot programs, one folder per controller
 │   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
-│   ├── supervisor_logger/ #  Logs the true robot poses (for analysis only)
+│   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (SV, SO)
 │   ├── motion_common/    #   Webots side of the motion test controllers
 │   ├── motion_test_30/ motion_test_12/  # Wall-following test controllers
 │   └── check_python/     #   Setup check: Python path + numpy status
@@ -374,8 +374,9 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── scripts/
 │   ├── check_env.py      # Smoke-tests every Python package
 │   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
+│   ├── gen_dev_worlds.py # Regenerates the dev worlds (worlds/dev_*.wbt)
 │   ├── run_motion_tests.py  # Headless wall-following tests
-│   └── run_experiments.py   # Headless scout experiments (T1-T7)
+│   └── run_experiments.py   # Headless scout experiments (T1-T8 and the V/W/G/N/SV/SO experiments)
 ├── tests/                # pytest tests of the pure-logic modules
 ├── worlds/               # Webots world files (.wbt), generated; layouts/ has the drawings
 ├── pyproject.toml        # Python version + package list
@@ -392,10 +393,12 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 __pycache__/
 *.pyc
 .webots            # symlink: NO trailing slash, or Git won't ignore it
-runtime.ini
 worlds/.*.wbproj
 worlds/.*.png
 worlds/.*.jpg
+results/true_*.csv       # raw per-run logs; only summaries and charts are committed
+results/scout_*.csv
+results/survivors_*.csv
 ```
 
 ---
