@@ -6,6 +6,9 @@ worlds/.*.jpg
 AGENTS.md
 CLAUDE.md
 SPEC.md
+EXPLANATION.md
+GRADING.md
+HANDOFF.md
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
