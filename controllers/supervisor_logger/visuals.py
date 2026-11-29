@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 import overlay
-import visuals_config
+import supervisor_config
 
 # gen_maze (a pure module in scripts/) reads the layout file, so the coverage uses
 # the same cells as the world. resolve() follows the batch runner's symlinked folder.
@@ -47,7 +47,10 @@ def _rgb(color: tuple[float, float, float]) -> str:
 class Visuals:
     """Trails, overlay and "found" markers, updated once per supervisor step."""
 
-    def __init__(self, supervisor, robot_nodes: dict, world_name: str, time_step_ms: int) -> None:
+    def __init__(
+        self, supervisor, robot_nodes: dict, world_name: str, time_step_ms: int,
+        survivor_xy: list[tuple[float, float]] | None = None,
+    ) -> None:
         """Create the trails and find the survivors, the receiver and the layout.
 
         Args:
@@ -55,6 +58,8 @@ class Visuals:
             robot_nodes: {robot id: robot node}.
             world_name: World file name without extension (see layout_file()).
             time_step_ms: Simulation time step in milliseconds.
+            survivor_xy: Survivor positions if the scenario variation moved them;
+                None means where gen_maze put them.
         """
         self.supervisor = supervisor
         self.robot_nodes = robot_nodes
@@ -66,12 +71,12 @@ class Visuals:
         self.visited: set[tuple[int, int]] = set()
 
         self.receiver = supervisor.getDevice("receiver")
-        self.receiver.setChannel(visuals_config.RADIO_CHANNEL)
+        self.receiver.setChannel(supervisor_config.RADIO_CHANNEL)
         self.receiver.enable(time_step_ms)
 
-        # Survivor positions as gen_maze placed them; the cylinders themselves are never touched.
-        self.survivor_xy = [gen_maze.survivor_position_m(self.layout, r, c)
-                            for r, c in gen_maze.cells_with(self.layout, gen_maze.SURVIVOR_CHAR)]
+        # Survivor positions; the visuals never touch the cylinders themselves.
+        self.survivor_xy = survivor_xy or [gen_maze.survivor_position_m(self.layout, r, c)
+                                           for r, c in gen_maze.cells_with(self.layout, gen_maze.SURVIVOR_CHAR)]
         self.found: set[int] = set()
 
         self.states: dict[int, str] = {}
@@ -85,9 +90,9 @@ class Visuals:
         self.trail_points = {robot_id: 2 for robot_id in robot_nodes}
         self.trail_fields = {}
         for robot_id, node in robot_nodes.items():
-            color = _rgb(visuals_config.TRAIL_COLORS[robot_id])
+            color = _rgb(supervisor_config.TRAIL_COLORS[robot_id])
             x_m, y_m = node.getPosition()[:2]
-            start = f"{x_m:.4f} {y_m:.4f} {visuals_config.TRAIL_HEIGHT_M:.4f}"
+            start = f"{x_m:.4f} {y_m:.4f} {supervisor_config.TRAIL_HEIGHT_M:.4f}"
             self.root.importMFNodeFromString(-1, (
                 f"DEF TRAIL_{robot_id} Shape {{ appearance Appearance {{ material Material {{ "
                 f"diffuseColor {color} emissiveColor {color} }} }} "
@@ -109,10 +114,10 @@ class Visuals:
             step_count: Number of supervisor steps so far.
         """
         self.read_radio(t_s)
-        if step_count % visuals_config.TRAIL_EVERY_N_STEPS == 0:
+        if step_count % supervisor_config.TRAIL_EVERY_N_STEPS == 0:
             for robot_id, node in self.robot_nodes.items():
                 self.add_trail_point(robot_id, node.getPosition())
-        if step_count % visuals_config.LABEL_EVERY_N_STEPS == 0:
+        if step_count % supervisor_config.LABEL_EVERY_N_STEPS == 0:
             for node in self.robot_nodes.values():
                 x_m, y_m = node.getPosition()[:2]
                 self.visited.add(overlay.cell_of(self.layout.n_rows, self.layout.n_cols,
@@ -120,8 +125,8 @@ class Visuals:
             coverage_pct = 100 * len(self.visited & self.drivable) / len(self.drivable)
             text = overlay.overlay_text(t_s, self.states, list(self.robot_nodes), len(self.found),
                                         len(self.survivor_xy), coverage_pct, self.events)
-            self.supervisor.setLabel(visuals_config.LABEL_ID, text, visuals_config.LABEL_X, visuals_config.LABEL_Y, visuals_config.LABEL_SIZE,
-                                     visuals_config.LABEL_COLOR, 0.0, visuals_config.LABEL_FONT)
+            self.supervisor.setLabel(supervisor_config.LABEL_ID, text, supervisor_config.LABEL_X, supervisor_config.LABEL_Y, supervisor_config.LABEL_SIZE,
+                                     supervisor_config.LABEL_COLOR, 0.0, supervisor_config.LABEL_FONT)
 
     def read_radio(self, t_s: float) -> None:
         """Read the robots' messages: note news for the overlay and mark reported survivors."""
@@ -132,9 +137,9 @@ class Visuals:
                 continue
             event = overlay.message_event(msg, self.states, self.half_done)
             if event is not None:
-                self.events = [*self.events, f"{t_s:5.1f} s {event}"][-visuals_config.RECENT_MESSAGES:]
+                self.events = [*self.events, f"{t_s:5.1f} s {event}"][-supervisor_config.RECENT_MESSAGES:]
             if msg["type"] == "survivor":
-                index = overlay.nearest_survivor(tuple(msg["pos"]), self.survivor_xy, visuals_config.SURVIVOR_MATCH_RADIUS_M)
+                index = overlay.nearest_survivor(tuple(msg["pos"]), self.survivor_xy, supervisor_config.SURVIVOR_MATCH_RADIUS_M)
                 if index is not None and index not in self.found:
                     self.found.add(index)
                     self.mark_found(index)
@@ -162,18 +167,18 @@ class Visuals:
         """
         x_m, y_m = self.survivor_xy[index]
         self.root.importMFNodeFromString(-1, (
-            f"DEF FOUND_{index} Pose {{ translation {x_m:.4f} {y_m:.4f} {visuals_config.FOUND_MARKER_HEIGHT_M:.4f} "
-            f"children [ Shape {{ appearance PBRAppearance {{ baseColor {_rgb(visuals_config.FOUND_COLOR)} "
-            f"roughness 1 metalness 0 }} geometry Sphere {{ radius {visuals_config.FOUND_MARKER_RADIUS_M:.4f} }} }} ] }}"
+            f"DEF FOUND_{index} Pose {{ translation {x_m:.4f} {y_m:.4f} {supervisor_config.FOUND_MARKER_HEIGHT_M:.4f} "
+            f"children [ Shape {{ appearance PBRAppearance {{ baseColor {_rgb(supervisor_config.FOUND_COLOR)} "
+            f"roughness 1 metalness 0 }} geometry Sphere {{ radius {supervisor_config.FOUND_MARKER_RADIUS_M:.4f} }} }} ] }}"
         ))
         self.hide_from_robots(f"FOUND_{index}")
 
     def add_trail_point(self, robot_id: int, position: list[float]) -> None:
         """Append the robot's true position to its trail (a single polyline)."""
         n = self.trail_points[robot_id]
-        if n >= visuals_config.TRAIL_MAX_POINTS:
+        if n >= supervisor_config.TRAIL_MAX_POINTS:
             return
         points, indices = self.trail_fields[robot_id]
-        points.insertMFVec3f(n, [position[0], position[1], visuals_config.TRAIL_HEIGHT_M])
+        points.insertMFVec3f(n, [position[0], position[1], supervisor_config.TRAIL_HEIGHT_M])
         indices.insertMFInt32(n, n)  # coordIndex 0 1 2 ... n joins the points in order
         self.trail_points[robot_id] = n + 1

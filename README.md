@@ -336,7 +336,7 @@ Settings can be changed for one run with extra `controllerArgs` entries of the f
 
 ### Demo (what the window shows)
 
-- **Visuals are on by default.** The supervisor draws a trail behind each robot (robot 1 dark blue, robot 2 purple), shows an overlay at the top left (time, each robot's state from its radio status, survivors reported, coverage and the last 3 radio events) and puts a green ball above each survivor once it is reported by radio. The robots never see any of it: the trails and balls are hidden from their cameras and have no physics. Off: add `"VISUALS=0"` to the supervisor's `controllerArgs` (names from `controllers/supervisor_logger/visuals_config.py`). Nothing appears in the robots' own logs.
+- **Visuals are on by default.** The supervisor draws a trail behind each robot (robot 1 dark blue, robot 2 purple), shows an overlay at the top left (time, each robot's state from its radio status, survivors reported, coverage and the last 3 radio events) and puts a green ball above each survivor once it is reported by radio. The robots never see any of it: the trails and balls are hidden from their cameras and have no physics. Off: add `"VISUALS=0"` to the supervisor's `controllerArgs` (names from `controllers/supervisor_logger/supervisor_config.py`). Nothing appears in the robots' own logs.
 - **Partner failure (T8) in the window:** add `"ROBOT_2_FAIL_AT_S=40"` as a second `controllerArgs` entry of `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
 - **The robot's camera view:** *Overlays → Camera Devices → camera* (per robot) shows what the survivor detection sees.
 
@@ -349,7 +349,7 @@ uv run python analysis/plots.py                      # results/charts/*.png
 uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
 ```
 
-The experiments that vary one setting of T3 (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`) are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
+The experiments that vary one setting of T3 (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`, survivor placement `SV`, start offset `SO`) are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
 
 The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8 only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on. Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
 

@@ -274,8 +274,13 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     time_s = max(done) if finished else None  # pyright: ignore[reportArgumentType]
 
     # Survivors.
-    survivor_cells = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)
-    true_survivors = [gen_maze.survivor_position_m(layout, *c) for c in survivor_cells]
+    # The supervisor writes the true positions if it moved the survivors (setup SV).
+    moved = read_csv(results_dir / f"survivors_true_{run_id}.csv")
+    if moved:
+        true_survivors = [(float(r["x"]), float(r["y"])) for r in moved]
+    else:
+        survivor_cells = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)
+        true_survivors = [gen_maze.survivor_position_m(layout, *c) for c in survivor_cells]
     found, survivor_errors = match_survivors(reports, true_survivors)
     all_found = len(found) == len(true_survivors)
 

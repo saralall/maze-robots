@@ -1,4 +1,4 @@
-"""Tunable numbers of the supervisor's demo visuals (the scouts use controllers/scout/config.py).
+"""Tunable numbers of the supervisor: demo visuals and scenario variation (the scouts use controllers/scout/config.py).
 
 The visuals (robot trails, a text overlay and a green ball above each survivor
 once it is reported by radio) only make the demo easier to follow. They live in the
@@ -53,3 +53,19 @@ SURVIVOR_MATCH_RADIUS_M = 0.3
 FOUND_COLOR = (0.0, 0.8, 0.0)
 FOUND_MARKER_RADIUS_M = 0.03  # as wide as the survivor cylinder
 FOUND_MARKER_HEIGHT_M = 0.15  # ball centre; the cylinder is 0.1 m tall
+
+# --- scenario variation (experiments SV and SO) ------------------------------------
+# The supervisor can change the scenario once at t = 0, before the robots move. All
+# off by default, so the worlds and the verification runs (T1-T8) stay as they are.
+SEED = 0  # the run's seed (set by the batch runner); picks the random variation
+# SV: move each survivor sideways inside its dead end, to a random distance from the
+# right wall in this range (metres). 0.045 is where gen_maze puts it (in the lane of
+# a robot that hugs the right wall); 0.15 is the middle of a 30 cm corridor.
+VARY_SURVIVORS = False
+SURVIVOR_LANE_MIN_M = 0.045
+SURVIVOR_LANE_MAX_M = 0.15
+# SO: shift each robot's start by up to this much in x and y (metres) and turn it by
+# up to this much (radians). The robots still think they start at START_POSES, so
+# their odometry starts with exactly this error.
+START_OFFSET_MAX_M = 0.0
+START_OFFSET_MAX_RAD = 0.0
