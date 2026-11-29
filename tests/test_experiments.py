@@ -1,0 +1,68 @@
+"""Tests for analysis/experiments.py (pure Python, no Webots needed)."""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
+
+import experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+
+
+def test_cell_of_inverts_cell_center() -> None:
+    """The cell found for a cell's centre is that cell."""
+    layout = experiments.motion_runs.load_maze_layout("maze_a")
+    for cell in [(0, 0), (2, 1), (4, 7), (layout.n_rows - 1, layout.n_cols - 1)]:
+        x, y = experiments.gen_maze.cell_center_m(layout, *cell)
+        assert experiments.cell_of(layout, x + 0.1, y - 0.1) == cell
+
+
+def test_count_episodes_counts_runs() -> None:
+    """Several touching samples in a row are one collision."""
+    assert experiments.count_episodes([False, True, True, False, True]) == 2
+    assert experiments.count_episodes([]) == 0
+
+
+def test_path_length() -> None:
+    """Path length adds the straight pieces between samples."""
+    poses = [(0.0, 0.0, 0.0, 0.0), (1.0, 0.3, 0.0, 0.0), (2.0, 0.3, 0.4, 0.0)]
+    assert experiments.path_length_m(poses) == pytest.approx(0.7)
+
+
+def test_pose_errors_interpolate_true_pose() -> None:
+    """The true position at the estimate's time is interpolated between true samples."""
+    true = [(0.0, 0.0, 0.0, 0.0), (0.1, 1.0, 0.0, 0.0), (0.2, 2.0, 0.0, 0.0)]
+    rows = [{"t": "0.16", "est_x": "1.6", "est_y": "0.1"}, {"t": "0.5", "est_x": "2.0", "est_y": "0.0"}]
+    errors = experiments.pose_errors(rows, true)
+    assert errors[0] == (0.16, pytest.approx(0.1))
+    assert errors[1] == (0.5, pytest.approx(0.0))  # after the last sample: the last true pose
+
+
+def test_match_survivors_first_time_and_error() -> None:
+    """Reports near a true survivor match it; the first time counts; far reports are ignored."""
+    true = [(0.0, 0.0), (1.0, 1.0)]
+    reports = [(20.0, 0.05, 0.0), (10.0, 0.0, 0.02), (30.0, 5.0, 5.0)]
+    first, errors = experiments.match_survivors(reports, true)
+    assert first == {0: 10.0}
+    assert errors == [pytest.approx(0.05), pytest.approx(0.02)]
+
+
+def test_done_time() -> None:
+    """The mission time of a robot is its first DONE row."""
+    rows = [{"t": "1.0", "state": "EXPLORE"}, {"t": "2.5", "state": "DONE"}, {"t": "3.0", "state": "DONE"}]
+    assert experiments.done_time(rows) == 2.5
+    assert experiments.done_time(rows[:1]) is None
+
+
+def test_aggregate_means_and_success_rate() -> None:
+    """Means skip blank cells and the success rate counts "True" rows."""
+    base = {"layout": "maze_a", "setup": "T1", "collisions": "0", "hazard_entries": "0",
+            "time_all_survivors_s": "", "time_full_coverage_s": "", "distance_total_m": "1",
+            "mean_pose_error_m": "0.1", "final_pose_error_m": "0.1", "survivor_pos_error_m": "",
+            "min_clearance_cm": "2", "gap_mean_cm": "2.4", "gap_std_cm": "0.2"}
+    rows = [{**base, "success": "True", "time_s": "100"}, {**base, "success": "False", "time_s": ""}]
+    (row,) = experiments.aggregate(rows)
+    assert row["success_rate"] == 0.5
+    assert row["time_s_mean"] == 100.0
+    assert row["time_s_std"] == ""

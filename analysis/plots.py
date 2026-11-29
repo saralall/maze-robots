@@ -1,0 +1,202 @@
+"""Charts of the scout experiments for the report (SPEC §11, "Planned charts").
+
+Purpose: reads results/summary.csv (from analysis/experiments.py) and a few raw
+run logs, and writes PNG charts to results/charts/:
+
+    mission_time.png         mission time per layout and setup (mean, std as error bar)
+    time_all_survivors.png   time until every survivor was reported
+    time_full_coverage.png   time until every corridor cell was visited
+    distance.png             total distance driven by all robots
+    wall_gap.png             right-wall gap while hugging, P (T3) vs bang-bang (T4)
+    pose_error.png           odometry error over time, one T1 run per layout (T5)
+    trajectory_<layout>.png  estimated vs true path of robot 1 in one T1 run
+
+Setups always keep the same colour (T1 blue, T2 orange, T3 aqua, T4 yellow), so a
+setup looks the same in every chart. Devices used: none.
+
+Usage:
+    uv run python analysis/plots.py
+"""
+
+import csv
+import statistics
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")  # draw to files only, no window
+import matplotlib.pyplot as plt  # must come after choosing the backend
+from matplotlib.axes import Axes
+from matplotlib.patches import Rectangle
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "analysis"))
+
+import experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+
+RESULTS_DIR = ROOT / "results"
+CHARTS_DIR = RESULTS_DIR / "charts"
+LAYOUTS = ("maze_a", "maze_b", "maze_c")
+SETUPS = ("T1", "T2", "T3", "T4")
+SETUP_LABELS = {"T1": "T1 one robot", "T2": "T2 two, no radio", "T3": "T3 two, radio", "T4": "T4 radio, bang-bang"}
+# Fixed categorical order of a validated colour-blind-safe palette (blue, orange, aqua, yellow).
+COLOURS = {"T1": "#2a78d6", "T2": "#eb6834", "T3": "#1baf7a", "T4": "#eda100"}
+LAYOUT_COLOURS = {"maze_a": "#2a78d6", "maze_b": "#eb6834", "maze_c": "#1baf7a"}
+TEXT, MUTED, GRID = "#222222", "#666666", "#e4e4e4"
+
+
+def style(ax: Axes, title: str, ylabel: str) -> None:
+    """Apply the common look: title, y label, light horizontal grid, no top/right frame."""
+    ax.set_title(title, color=TEXT, fontsize=11, loc="left")
+    ax.set_ylabel(ylabel, color=MUTED)
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.tick_params(colors=MUTED)
+
+
+def grouped_bars(rows: list[dict[str, str]], metric: str, title: str, ylabel: str, filename: str,
+                 limit: float | None = None) -> None:
+    """Draw one grouped bar chart: layouts on the x axis, one bar per setup.
+
+    Args:
+        rows: Summary rows (strings, as read from summary.csv).
+        metric: Column to plot; blank cells (e.g. a run that did not finish) are skipped.
+        title: Chart title.
+        ylabel: Y axis label with unit.
+        filename: PNG name inside results/charts/.
+        limit: Optional horizontal reference line (e.g. the 300 s time limit).
+    """
+    fig, ax = plt.subplots(figsize=(7, 3.8), dpi=150)
+    width = 0.2
+    for i, setup in enumerate(SETUPS):
+        means, stds, xs = [], [], []
+        for j, layout in enumerate(LAYOUTS):
+            values = [float(r[metric]) for r in rows if r["setup"] == setup and r["layout"] == layout and r[metric]]
+            if values:
+                xs.append(j + (i - 1.5) * width)
+                means.append(statistics.fmean(values))
+                stds.append(statistics.stdev(values) if len(values) > 1 else 0.0)
+        if xs:
+            ax.bar(xs, means, width * 0.92, yerr=stds, color=COLOURS[setup], label=SETUP_LABELS[setup],
+                   error_kw={"ecolor": MUTED, "elinewidth": 1, "capsize": 2})
+    if limit is not None:
+        ax.axhline(limit, color=MUTED, linestyle="--", linewidth=1)
+        ax.text(len(LAYOUTS) - 0.55, limit, "time limit", va="bottom", ha="right", color=MUTED, fontsize=8)
+    ax.set_xlim(-0.5, len(LAYOUTS) - 0.5)  # same x range even if a layout has no runs yet
+    ax.set_xticks(range(len(LAYOUTS)), LAYOUTS)
+    style(ax, title, ylabel)
+    # Below the plot, so it never covers bars or the time-limit line.
+    ax.legend(frameon=False, fontsize=8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.1))
+    fig.tight_layout()
+    fig.savefig(CHARTS_DIR / filename, bbox_inches="tight")
+    plt.close(fig)
+
+
+def wall_gap_chart(rows: list[dict[str, str]]) -> None:
+    """Mean and standard deviation of the hugging gap, P (T3) vs bang-bang (T4), per layout."""
+    fig, axes = plt.subplots(1, 2, figsize=(8, 3.4), dpi=150)
+    for ax, metric, title in ((axes[0], "gap_mean_cm", "Mean right-wall gap"),
+                              (axes[1], "gap_std_cm", "Gap variation (std)")):
+        for i, setup in enumerate(("T3", "T4")):
+            xs, means = [], []
+            for j, layout in enumerate(LAYOUTS):
+                values = [float(r[metric]) for r in rows if r["setup"] == setup and r["layout"] == layout and r[metric]]
+                if values:
+                    xs.append(j + (i - 0.5) * 0.35)
+                    means.append(statistics.fmean(values))
+            label = "P control (T3)" if setup == "T3" else "bang-bang (T4)"
+            ax.bar(xs, means, 0.32, color=COLOURS[setup], label=label)
+        ax.set_xticks(range(len(LAYOUTS)), LAYOUTS)
+        style(ax, title, "cm")
+    # One legend below both panels, so it never covers the bars.
+    axes[0].legend(frameon=False, fontsize=8, ncol=2, loc="upper left", bbox_to_anchor=(0, -0.1))
+    fig.tight_layout()
+    fig.savefig(CHARTS_DIR / "wall_gap.png", bbox_inches="tight")
+    plt.close(fig)
+
+
+def pose_error_chart() -> None:
+    """Odometry position error over time for the first T1 run of each layout (robot 1)."""
+    fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
+    for layout in LAYOUTS:
+        run_id = f"{layout}-T1-01"
+        scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
+        true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+        errors = experiments.pose_errors(scout, true)
+        if errors:
+            ax.plot([t for t, _ in errors], [e * 100 for _, e in errors], color=LAYOUT_COLOURS[layout],
+                    linewidth=1.5, label=layout)
+    style(ax, "Odometry error over a full round trip (T1, robot 1)", "position error (cm)")
+    ax.set_xlabel("time (s)", color=MUTED)
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(CHARTS_DIR / "pose_error.png")
+    plt.close(fig)
+
+
+def trajectory_chart(layout_name: str) -> None:
+    """Estimated (odometry) vs true path of robot 1 in the first T1 run, over the maze walls."""
+    run_id = f"{layout_name}-T1-01"
+    scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
+    true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+    if not scout or not true:
+        return
+    layout = experiments.motion_runs.load_maze_layout(layout_name)
+    gm = experiments.gen_maze
+    half = layout.cell_size_m / 2
+    fig, ax = plt.subplots(figsize=(6, 6 * layout.n_rows / layout.n_cols), dpi=150)
+    for row, line in enumerate(layout.rows):
+        for col, char in enumerate(line):
+            cx, cy = gm.cell_center_m(layout, row, col)
+            if char == gm.WALL_CHAR:
+                ax.add_patch(Rectangle((cx - half, cy - half), 2 * half, 2 * half, color="#cfcfcf", linewidth=0))
+            elif char == gm.HAZARD_CHAR:
+                ax.add_patch(Rectangle((cx - half, cy - half), 2 * half, 2 * half, color="#555555", linewidth=0))
+    for cell in gm.cells_with(layout, gm.SURVIVOR_CHAR):
+        sx, sy = gm.survivor_position_m(layout, *cell)
+        ax.plot(sx, sy, "o", color="#d62728", markersize=6)
+    ax.plot([p[1] for p in true], [p[2] for p in true], color=COLOURS["T1"], linewidth=1.5, label="true path")
+    ax.plot([float(r["est_x"]) for r in scout], [float(r["est_y"]) for r in scout], color=COLOURS["T2"],
+            linewidth=1.0, linestyle="--", label="odometry estimate")
+    ax.set_aspect("equal")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    for side in ax.spines.values():
+        side.set_visible(False)
+    ax.set_title(f"{layout_name}: robot 1 round trip (T1); red = survivors, dark = hazards",
+                 color=TEXT, fontsize=10, loc="left")
+    ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(0, -0.01), ncol=2)
+    fig.tight_layout()
+    fig.savefig(CHARTS_DIR / f"trajectory_{layout_name}.png")
+    plt.close(fig)
+
+
+def main() -> int:
+    """Draw every chart from results/summary.csv and the raw logs."""
+    summary = RESULTS_DIR / "summary.csv"
+    if not summary.exists():
+        print("results/summary.csv is missing; run analysis/experiments.py first")
+        return 1
+    with summary.open(newline="", encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+    CHARTS_DIR.mkdir(exist_ok=True)
+    grouped_bars(rows, "time_s", "Mission time (all robots done)", "seconds", "mission_time.png",
+                 limit=experiments.TIME_LIMIT_S)
+    grouped_bars(rows, "time_all_survivors_s", "Time until every survivor is reported", "seconds",
+                 "time_all_survivors.png")
+    grouped_bars(rows, "time_full_coverage_s", "Time until every corridor cell is visited", "seconds",
+                 "time_full_coverage.png")
+    grouped_bars(rows, "distance_total_m", "Total distance driven by all robots", "metres", "distance.png")
+    wall_gap_chart(rows)
+    pose_error_chart()
+    for layout in LAYOUTS:
+        trajectory_chart(layout)
+    print(f"charts written to {CHARTS_DIR.relative_to(ROOT)}/")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
