@@ -9,6 +9,7 @@ worlds is judged by scripts/run_motion_tests.py.
 import importlib.util
 import math
 import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -278,6 +279,15 @@ def test_single_dark_floor_readings_are_not_a_hazard() -> None:
         rig.run(rig.cfg.HAZARD_CONFIRM_STEPS - 1, right=rig.cfg.RIGHT_TARGET_IR, floor=HAZARD)
         rig.step(right=rig.cfg.RIGHT_TARGET_IR)
     assert rig.follower.state == State.FOLLOW
+
+
+def test_bool_override_reads_text() -> None:
+    """A bool setting overridden with "False" or "0" becomes False (bool("False") would be True)."""
+    cfg = types.ModuleType("cfg")
+    cfg.RADIO_ENABLED = True  # pyright: ignore[reportAttributeAccessIssue]
+    for text, expected in (("False", False), ("0", False), ("true", True), ("1", True)):
+        wallfollow.apply_overrides(cfg, [f"RADIO_ENABLED={text}"])
+        assert cfg.RADIO_ENABLED is expected  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def test_hazard_count_restarts_at_a_turn() -> None:

@@ -56,8 +56,7 @@ def test_make_message_has_header() -> None:
 
 def test_encode_decode_round_trip() -> None:
     """A message survives encoding and decoding unchanged."""
-    msg = comms.make_message("junction", 1, 3.0, pos=[0.5, 1.1],
-                             exits={"N": "explored", "E": "unexplored"})
+    msg = comms.make_message("status", 1, 3.0, pos=[0.5, 1.1], state="EXPLORE", half_done=False)
     assert comms.decode(comms.encode(msg)) == msg
 
 
@@ -84,3 +83,16 @@ def test_send_and_receive_skip_own_messages() -> None:
     comms.send({"v": 1, "type": "status"})
     assert emitter.sent == ['{"v": 1, "type": "status"}']
     assert emitter.channel == receiver.channel == 1
+
+
+def test_junction_type_is_no_longer_accepted() -> None:
+    """The junction message of the old map-sharing plan is dropped as an unknown type."""
+    assert comms.decode('{"v": 1, "type": "junction", "robot": 1, "t": 0}') is None
+
+
+def test_is_new_survivor_merges_close_sightings() -> None:
+    """A sighting near a known survivor is a duplicate; a far one is new."""
+    known = [(0.9, 0.3)]
+    assert not comms.is_new_survivor((0.95, 0.4), known, 0.25)
+    assert comms.is_new_survivor((0.3, 0.3), known, 0.25)
+    assert comms.is_new_survivor((0.3, 0.3), [], 0.25)

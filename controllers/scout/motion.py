@@ -127,7 +127,12 @@ def apply_overrides(cfg: ModuleType, argv: list[str]) -> list[str]:
         name, value = item.split("=", 1)
         if not hasattr(cfg, name):
             raise AttributeError(f"config.py has no setting {name!r}")
-        setattr(cfg, name, type(getattr(cfg, name))(value))
+        current = getattr(cfg, name)
+        if isinstance(current, bool):
+            # bool("False") would be True, so booleans are read from the text.
+            setattr(cfg, name, value.strip().lower() in ("1", "true", "yes", "on"))
+        else:
+            setattr(cfg, name, type(current)(value))
         applied.append(item)
     return applied
 
@@ -449,6 +454,9 @@ class Odometry:
         """
         self.pose = start
         self.distance_m = 0.0  # path length driven so far (reversing counts as well)
+        # Signed path length: reversing subtracts. The wall follower measures its
+        # back-off distance with it (motion.Sensors.travelled_m).
+        self.travelled_m = 0.0
         self._last_enc: tuple[float, float] | None = None
 
     def update(self, enc_left_rad: float, enc_right_rad: float, heading_rad: float) -> Pose:
@@ -473,6 +481,7 @@ class Odometry:
         # Turning in place moves the wheels in opposite directions, so the mean is ~0.
         step_m = (d_left + d_right) / 2
         self.distance_m += abs(step_m)
+        self.travelled_m += step_m
         self.pose = Pose(
             self.pose.x + step_m * math.cos(heading_rad),
             self.pose.y + step_m * math.sin(heading_rad),

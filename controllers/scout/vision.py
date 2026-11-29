@@ -1,7 +1,10 @@
 """Survivor detection: finds red objects in the e-puck camera image.
 
 Survivors are red cylinders (SPEC §1). A pixel counts as red when its red
-channel is bright and clearly larger than green and blue. All red pixels in
+channel is not too dark and at least RED_RATIO times its green and its blue.
+A ratio, not a fixed difference, because the side of a cylinder in shadow is
+much darker (about B, G, R = 14, 11, 71 in maze_a) than the lit side (about
+24, 23, 186) but still clearly red. All red pixels in
 the image are treated as one object; two survivors in view at the same time
 are rare, and the next frame catches the second one once the first is behind.
 
@@ -44,8 +47,8 @@ def find_red_blob(image: bytes, width: int, height: int, fov_rad: float) -> Dete
     red = pixels[:, :, 2].astype(np.int16)
     is_red = (
         (red >= config.RED_MIN_VALUE)
-        & (red - green >= config.RED_MARGIN)
-        & (red - blue >= config.RED_MARGIN)
+        & (red >= config.RED_RATIO * green)
+        & (red >= config.RED_RATIO * blue)
     )
 
     area_px = int(is_red.sum())

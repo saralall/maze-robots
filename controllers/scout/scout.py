@@ -1,79 +1,48 @@
-"""Scout robot controller: main loop and state machine actions.
+"""Scout robot controller: main loop, devices and the actions of each state.
 
-Each simulation step the robot reads its sensors, merges radio messages into
-its junction map, chooses a state (see states.py) and carries out that
-state's action. At junctions it updates the map and picks an exit with DFS
-while exploring, or with BFS while returning to the start (see mapping.py).
+Each simulation step the robot:
+  1. updates its pose estimate (odometry from the wheel encoders and compass),
+  2. reads radio messages from the partner (survivors, "half done" status),
+  3. looks for a survivor with the camera,
+  4. checks whether it has just arrived at an entrance (dead-end turnaround
+     close to that entrance's start pose, SPEC §6),
+  5. chooses its state with states.next_state(), and
+  6. carries out that state's action: the wall follower drives in EXPLORE and
+     AVOID_HAZARD; the robot stands still in the other states.
 
-Devices used (SPEC §5): IR sensors, floor sensors, wheel motors and encoders
-and compass through `motion.py` and `sensing.py`; the camera through
-`vision.py`; the radio through `comms.py`; the ring LEDs directly here.
+Devices used (SPEC §5): IR sensors, floor sensors, compass and wheel encoders
+through sensing.py; the wheel motors and the body LED (led8) here; the camera
+through vision.py; the radio emitter/receiver through comms.py. The true
+position is never read: the robot only knows its odometry estimate.
 
 Usage: set the robot's controller to "scout". The worlds made by
-scripts/gen_maze.py already pass the robot id ("1" or "2") as controllerArgs;
-without an argument the robot is robot 1. The start pose is looked up in
-config.START_POSES by the name of the open world file (e.g. "maze_a").
+scripts/gen_maze.py pass the robot id ("1" or "2") as the first controllerArgs
+entry. Further entries of the form NAME=VALUE override config.py for one run, for
+example RUN_ID=maze_b-T3-02 SETUP=T3 SEED=2 RADIO_ENABLED=1 (the batch runner
+scripts/run_experiments.py sets them). The start pose is looked up in
+config.START_POSES by the layout name (config.LAYOUT, or the world file name).
 
-NOTE: `motion.py` and `sensing.py` belong to Member B (branch
-feat/motion-layer) and are not merged yet. This file is written against the
-SPEC §8 interface plus three assumed functions that §8 does not list yet:
-`motion.init(robot, start_pose)`, `sensing.init(robot)` and
-`motion.drive_distance(distance_m) -> bool` (negative = reverse). It has not
-been run in Webots.
+Outputs: results/scout_<run_id>_r<id>.csv (per-step log, SPEC §8) and
+results/survivors_<run_id>_r<id>.csv (one row per known survivor).
 """
 
-import math
 import sys
 from pathlib import Path
 
-import sensing  # pyright: ignore[reportMissingImports]  # Member B, not merged yet
-from controller import LED, Camera, Emitter, Receiver, Robot
-from controller.device import Device
+from controller import LED, Camera, Emitter, Motor, Receiver, Robot  # pyright: ignore[reportMissingImports]
 
 import comms
 import config
-import motion  # pyright: ignore[reportMissingImports]  # Member B, not merged yet
 import vision
 from datatypes import Pose
-from logger import StepLogger
-from mapping import (
-    JunctionGraph,
-    direction_to_heading,
-    heading_to_direction,
-    is_junction,
-    opposite,
-    right_hand_exit,
-    turn_left,
-    turn_right,
-)
-from states import Inputs, State, next_state
+from logger import SURVIVOR_COLUMNS, StepLogger
+from motion import Odometry, WallFollower, apply_overrides
+from motion import State as FollowerState
+from sensing import SensorReader, get_device
+from states import Inputs, State, next_state, within
 
 # Logs go to <repo>/results/, two folders above this controller's folder.
 RESULTS_DIR = Path(__file__).resolve().parents[2] / "results"
-
-
-def get_device[T: Device](robot: Robot, name: str, kind: type[T]) -> T:
-    """Return a device by name, checking that it exists and has the right type.
-
-    Args:
-        robot: The Webots robot.
-        name: Device name from SPEC §5.
-        kind: Expected device class, for example Camera.
-
-    Returns:
-        The device.
-
-    Raises:
-        RuntimeError: If the device is missing. Failing at start-up is better
-            than a robot that silently ignores a sensor.
-        TypeError: If the device exists but is of another type.
-    """
-    device = robot.getDevice(name)
-    if device is None:
-        raise RuntimeError(f"Device '{name}' not found on the robot")
-    if not isinstance(device, kind):
-        raise TypeError(f"Device '{name}' is not a {kind.__name__}")
-    return device
 
 
 def parse_robot_id(argv: list[str]) -> int:
@@ -89,7 +58,7 @@ def parse_robot_id(argv: list[str]) -> int:
     Raises:
         ValueError: If the id is not one of config.ROBOT_IDS.
     """
-    robot_id = int(argv[1]) if len(argv) > 1 else 1
+    robot_id = int(argv[1]) if len(argv) > 1 and "=" not in argv[1] else 1
     if robot_id not in config.ROBOT_IDS:
         raise ValueError(f"Unknown robot id {robot_id}")
     return robot_id
@@ -102,367 +71,243 @@ def start_pose_for(layout: str, robot_id: int) -> Pose:
     read during the run, so it is allowed for navigation.
 
     Args:
-        layout: World file name without ".wbt", e.g. "maze_a".
+        layout: Layout name, e.g. "maze_a".
         robot_id: 1 or 2.
 
     Returns:
         The start pose in the shared world frame (metres, radians).
 
     Raises:
-        ValueError: If config.START_POSES has no entry for this layout and
-            robot. Failing at start-up is better than odometry that starts
-            from a wrong place.
+        ValueError: If config.START_POSES has no entry for this layout and robot.
+            Failing at start-up is better than odometry that starts from a wrong place.
     """
     poses = config.START_POSES.get(layout, {})
     if robot_id not in poses:
-        raise ValueError(
-            f"No start pose for robot {robot_id} in layout '{layout}'; "
-            "add it to config.START_POSES"
-        )
+        raise ValueError(f"No start pose for robot {robot_id} in layout '{layout}'; add it to config.START_POSES")
     return Pose(*poses[robot_id])
 
 
 class Scout:
-    """One scout robot: its map, mission state and per-step behaviour."""
+    """One scout robot: its devices, mission state and per-step behaviour."""
 
     def __init__(self, robot: Robot, robot_id: int) -> None:
-        """Set up all devices, the map and the log.
+        """Set up all devices, the motion layer and the logs.
 
         Args:
             robot: The Webots robot.
-            robot_id: 1 or 2; selects the start pose and give-way priority.
+            robot_id: 1 or 2; selects the start pose and so the two entrances.
         """
         self.robot = robot
         self.robot_id = robot_id
-        # The world file name ("maze_a", ...) names the layout; it selects the
-        # start pose and fills the layout column of the log.
-        self.layout = Path(robot.getWorldPath()).stem
-        self.start_pose = start_pose_for(self.layout, robot_id)
+        self.time_step_ms = int(robot.getBasicTimeStep())  # set in the world file
+        self.layout = config.LAYOUT or Path(robot.getWorldPath()).stem
+        start = start_pose_for(self.layout, robot_id)
+        partner_id = 3 - robot_id  # ids are 1 and 2
+        # Each robot starts at its own entrance and must first reach the partner's
+        # entrance, whose position is the partner's start pose (SPEC §6).
+        self.own_entrance = (start.x, start.y)
+        other = start_pose_for(self.layout, partner_id)
+        self.other_entrance = (other.x, other.y)
 
-        # The time step comes from the world file (WorldInfo.basicTimeStep,
-        # written by scripts/gen_maze.py), so it is defined in one place only.
-        self.time_step_ms = int(robot.getBasicTimeStep())
-
-        motion.init(robot, self.start_pose)
-        sensing.init(robot)
+        self.sensors = SensorReader(robot, self.time_step_ms)
+        self.motors = [get_device(robot, f"{side} wheel motor", Motor) for side in ("left", "right")]
+        for motor in self.motors:
+            motor.setPosition(float("inf"))  # velocity control
+            motor.setVelocity(0.0)
+        self.led = get_device(robot, config.LED_NAME, LED)
         vision.init(get_device(robot, config.CAMERA_NAME, Camera), self.time_step_ms)
-        comms.init(
-            get_device(robot, config.EMITTER_NAME, Emitter),
-            get_device(robot, config.RECEIVER_NAME, Receiver),
-            robot_id,
-            self.time_step_ms,
-        )
-        self.leds = [get_device(robot, name, LED) for name in config.LED_NAMES]
+        if config.RADIO_ENABLED:
+            comms.init(get_device(robot, config.EMITTER_NAME, Emitter),
+                       get_device(robot, config.RECEIVER_NAME, Receiver), robot_id, self.time_step_ms)
 
-        self.graph = JunctionGraph(
-            config.JUNCTION_MATCH_RADIUS_M, config.SURVIVOR_SAME_RADIUS_M
-        )
-        # The start position is the first junction and the goal of RETURN.
-        self.home_jid = self.graph.match_or_add(self.start_pose)
-
+        self.odometry = Odometry(start)
+        self.follower = WallFollower(config)
         self.state = State.EXPLORE
-        self.started = False  # becomes True after the first exit is chosen
-        self.exploration_done = False
-        # Junction id and direction of the corridor the robot is driving in,
-        # or None when that is unknown (after turning around in a corridor).
-        self.came_from: tuple[int, str] | None = None
-        self.prev_pose = self.start_pose
-        self.distance_m = 0.0
-        self.dist_since_junction_m = 0.0
-        self.give_way_since_s = 0.0
-        self.survivor_pos: tuple[float, float] | None = None
-
-        # Counters for the log (SPEC §8).
+        self.state_since_s = 0.0
+        self.half_done = False  # reached the other entrance
+        self.partner_half_done = False  # the partner said so by radio
+        self.survivors: list[tuple[float, float]] = []  # known survivors, own and received
+        self.hazard_entries = 0  # hazards detected by the floor sensors
+        self.hazard_manoeuvre = False  # the follower is in its hazard U-turn
+        self.turnarounds_seen = 0
+        self.next_status_s = 0.0
         self.step_count = 0
-        self.survivors_reported = 0
-        self.hazard_entries = 0
-        # TODO(§14): collision definition is still open; logged as 0 for now.
-        self.collisions = 0
 
-        log_path = RESULTS_DIR / f"{config.RUN_ID}_robot{robot_id}.csv"
-        self.log = StepLogger(log_path)
+        tag = f"{config.RUN_ID}_r{robot_id}"
+        self.log = StepLogger(RESULTS_DIR / f"scout_{tag}.csv")
+        self.survivor_log = StepLogger(RESULTS_DIR / f"survivors_{tag}.csv", SURVIVOR_COLUMNS)
+        self.say(f"start layout={self.layout} run_id={config.RUN_ID} setup={config.SETUP} "
+                 f"radio={config.RADIO_ENABLED} mode={config.MODE}")
 
-    # --- one simulation step ---------------------------------------------
+    # --- helpers --------------------------------------------------------------
+
+    def say(self, text: str) -> None:
+        """Print a line to the Webots console, marked with the robot id and time."""
+        print(f"[scout {self.robot_id}] t={self.robot.getTime():6.2f} {text}", flush=True)
+
+    def set_wheels(self, left_rad_s: float, right_rad_s: float) -> None:
+        """Set both wheel speeds in rad/s."""
+        self.motors[0].setVelocity(left_rad_s)
+        self.motors[1].setVelocity(right_rad_s)
+
+    def add_survivor(self, pos: tuple[float, float], t_s: float, source: str) -> None:
+        """Remember a survivor and write it to the survivor log.
+
+        Args:
+            pos: Estimated (x, y) in metres.
+            t_s: Simulation time in seconds.
+            source: "own" (seen by this robot's camera) or "partner" (by radio).
+        """
+        self.survivors.append(pos)
+        self.survivor_log.write({"run_id": config.RUN_ID, "robot": self.robot_id, "t": round(t_s, 3),
+                                 "x": round(pos[0], 3), "y": round(pos[1], 3), "source": source})
+        self.say(f"survivor #{len(self.survivors)} ({source}) at ({pos[0]:.2f}, {pos[1]:.2f})")
+
+    def send_status(self, t_s: float, pose: Pose) -> None:
+        """Broadcast this robot's position, state and "half done" flag (SPEC §8)."""
+        if config.RADIO_ENABLED:
+            comms.send(comms.make_message("status", self.robot_id, t_s, pos=[round(pose.x, 3), round(pose.y, 3)],
+                                          state=str(self.state), half_done=self.half_done))
+
+    def read_radio(self, t_s: float) -> None:
+        """Merge the partner's messages: new survivors and its "half done" flag."""
+        if not config.RADIO_ENABLED:
+            return
+        for msg in comms.receive_all():
+            if msg["type"] == "status" and msg.get("half_done"):
+                if not self.partner_half_done:
+                    self.say("partner reports half done")
+                self.partner_half_done = True
+            elif msg["type"] == "survivor":
+                pos = (float(msg["pos"][0]), float(msg["pos"][1]))
+                if comms.is_new_survivor(pos, self.survivors, config.SURVIVOR_SAME_RADIUS_M):
+                    self.add_survivor(pos, t_s, "partner")
+
+    def write_log_row(self, t_s: float, pose: Pose) -> None:
+        """Write one row of the per-step log (SPEC §8).
+
+        The robot cannot know its true position, so true_x / true_y stay empty
+        (the analysis fills them from the supervisor's log) and collisions is 0.
+        survivors_found counts the survivors this robot knows (own and received).
+        """
+        self.log.write({
+            "run_id": config.RUN_ID, "setup": config.SETUP, "layout": self.layout, "seed": config.SEED,
+            "t": round(t_s, 3), "robot": self.robot_id, "state": str(self.state),
+            "est_x": round(pose.x, 4), "est_y": round(pose.y, 4), "est_heading": round(pose.heading, 4),
+            "true_x": "", "true_y": "", "survivors_found": len(self.survivors),
+            "hazard_entries": self.hazard_entries, "collisions": 0,
+            "distance_m": round(self.odometry.distance_m, 4),
+        })
+
+    # --- one step -------------------------------------------------------------
 
     def step(self) -> None:
-        """Run one control step: sense, update the map, decide, act, log."""
-        pose = motion.get_pose()
-        self._update_distance(pose)
+        """Run one control step: sense, decide, act, log."""
+        t_s = self.robot.getTime()
+        pose = self.odometry.update(*self.sensors.encoders_rad(), self.sensors.heading_rad())
+        self.read_radio(t_s)
 
-        for msg in comms.receive_all():
-            self.graph.merge(msg)
+        # Arrival at an entrance: a new dead-end turnaround near that entrance (SPEC §6).
+        new_turnaround = self.follower.turnarounds > self.turnarounds_seen
+        self.turnarounds_seen = self.follower.turnarounds
+        near_other = within((pose.x, pose.y), self.other_entrance, config.ARRIVAL_RADIUS_M)
+        near_own = within((pose.x, pose.y), self.own_entrance, config.ARRIVAL_RADIUS_M)
+        arrived_other = new_turnaround and near_other and not self.half_done
+        arrived_own = new_turnaround and near_own and self.half_done
+        if arrived_other:
+            self.half_done = True
+            self.say("arrived at the other entrance: my half is done")
 
-        robot_ahead = sensing.robot_ahead()
+        # A survivor counts only when close, so that its position estimate is good,
+        # and only while the follower drives straight (not in the middle of a turn).
+        survivor_pos = None
+        detection = vision.detect_survivor()
+        if detection is not None and detection.distance_m <= config.SURVIVOR_REPORT_DIST_M:
+            pos = vision.survivor_position(pose, detection)
+            if comms.is_new_survivor(pos, self.survivors, config.SURVIVOR_SAME_RADIUS_M):
+                survivor_pos = pos
+        can_report = self.follower.state == FollowerState.FOLLOW
+
         inputs = Inputs(
-            on_hazard=sensing.on_hazard(),
-            robot_ahead=robot_ahead,
-            must_yield=self.robot_id != config.PRIORITY_ROBOT_ID,
-            new_survivor=self._look_for_new_survivor(pose),
-            exploration_done=self.exploration_done,
-            time_nearly_up=self.robot.getTime()
-            >= config.MISSION_TIME_LIMIT_S - config.RETURN_RESERVE_S,
-            at_start=math.hypot(pose.x - self.start_pose.x, pose.y - self.start_pose.y)
-            <= config.START_AREA_RADIUS_M,
+            hazard_manoeuvre=self.hazard_manoeuvre,
+            new_survivor=survivor_pos is not None and can_report,
+            report_finished=t_s - self.state_since_s >= config.REPORT_STOP_S,
+            arrived_other=arrived_other,
+            arrived_own=arrived_own,
+            half_done=self.half_done,
+            partner_half_done=self.partner_half_done,
+            radio_enabled=config.RADIO_ENABLED,
+            wait_timed_out=t_s - self.state_since_s >= config.WAIT_PARTNER_TIMEOUT_S,
+            time_up=t_s >= config.MISSION_TIME_LIMIT_S,
         )
         new_state = next_state(self.state, inputs)
         if new_state != self.state:
-            self._on_state_change(new_state)
-        self.state = new_state
+            self.enter(new_state, t_s, pose, survivor_pos)
 
-        if self.state in (State.EXPLORE, State.RETURN):
-            self._drive(robot_ahead)
-        elif self.state == State.AVOID_HAZARD:
-            self._avoid_hazard()
-        elif self.state == State.REPORT_SURVIVOR:
-            self._report_survivor()
-        elif self.state == State.GIVE_WAY:
-            self._give_way()
-        else:  # State.DONE
-            motion.stop()
-
+        self.act()
+        if config.RADIO_ENABLED and t_s >= self.next_status_s:
+            self.send_status(t_s, pose)
+            self.next_status_s = t_s + config.STATUS_PERIOD_S
         if self.step_count % config.LOG_EVERY_N_STEPS == 0:
-            self._write_log_row()
+            self.write_log_row(t_s, pose)
         self.step_count += 1
 
-    def _update_distance(self, pose: Pose) -> None:
-        """Add the distance driven since the last step to both counters."""
-        step_m = math.hypot(pose.x - self.prev_pose.x, pose.y - self.prev_pose.y)
-        self.distance_m += step_m
-        self.dist_since_junction_m += step_m
-        self.prev_pose = pose
-
-    def _look_for_new_survivor(self, pose: Pose) -> bool:
-        """Check the camera for a survivor that is close and not yet known.
-
-        The estimated survivor position is kept in `self.survivor_pos` so
-        that REPORT_SURVIVOR can record and broadcast it.
-
-        Returns:
-            True if a new survivor is within the report distance.
-        """
-        detection = vision.detect_survivor()
-        # Only report when close: far-away distance estimates are too rough
-        # to tell two survivors apart (SPEC §1: found within ~15 cm).
-        if detection is None or detection.distance_m > config.SURVIVOR_REPORT_DIST_M:
-            return False
-        x, y = vision.survivor_position(pose, detection)
-        if self.graph.is_known_survivor(x, y):
-            return False
-        self.survivor_pos = (x, y)
-        return True
-
-    def _on_state_change(self, new_state: State) -> None:
-        """Handle things that happen once when a state is entered."""
-        print(f"Robot {self.robot_id}: {self.state} -> {new_state}")
-        if new_state == State.GIVE_WAY:
-            self.give_way_since_s = self.robot.getTime()
-        elif new_state == State.DONE:
-            comms.send(self._message("status", state=str(State.DONE)))
-
-    # --- state actions ---------------------------------------------------
-
-    def _drive(self, robot_ahead: bool) -> None:
-        """EXPLORE and RETURN: follow the wall until a junction, then decide."""
-        if not self.started:
-            # The start position counts as a junction, so the first exit is
-            # chosen by the same DFS rule as every other one.
-            self.started = True
-            self._handle_junction(drive_to_centre=False)
-            return
-        if robot_ahead:
-            # Only the priority robot gets here with a robot ahead (the other
-            # one is in GIVE_WAY). It waits instead of pushing into the other
-            # robot, and the blocked front must not be mistaken for a junction.
-            motion.stop()
-            return
-        if self.dist_since_junction_m >= config.JUNCTION_MIN_SPACING_M and is_junction(
-            sensing.openings()
-        ):
-            self._handle_junction(drive_to_centre=True)
-        else:
-            motion.follow_wall("right")
-
-    def _handle_junction(self, drive_to_centre: bool) -> None:
-        """Map the junction the robot has reached and leave through the next exit.
+    def enter(self, new_state: State, t_s: float, pose: Pose, survivor_pos: tuple[float, float] | None) -> None:
+        """Change state and do the one-off actions of entering or leaving a state.
 
         Args:
-            drive_to_centre: True to drive on to the middle of the junction
-                first. The side sensors see an opening before the robot is
-                level with it, and turning early would hit the corner.
+            new_state: The state to enter.
+            t_s: Simulation time in seconds.
+            pose: Current pose estimate.
+            survivor_pos: Position of the new survivor, when entering REPORT_SURVIVOR.
         """
-        if drive_to_centre:
-            motion.drive_distance(config.JUNCTION_CENTRE_OFFSET_M)
-        pose = motion.get_pose()
-        heading = heading_to_direction(pose.heading)
-        jid = self.graph.match_or_add(pose)
+        old_state = self.state
+        self.state = new_state
+        self.state_since_s = t_s
+        self.say(f"{old_state} -> {new_state}")
+        if old_state == State.REPORT_SURVIVOR:
+            self.led.set(0)
+        if new_state == State.REPORT_SURVIVOR and survivor_pos is not None:
+            self.led.set(1)  # the visible "survivor found" signal (SPEC §1)
+            self.add_survivor(survivor_pos, t_s, "own")
+            if config.RADIO_ENABLED:
+                comms.send(comms.make_message("survivor", self.robot_id, t_s,
+                                              pos=[round(survivor_pos[0], 3), round(survivor_pos[1], 3)]))
+        if new_state in (State.WAIT_PARTNER, State.DONE):
+            self.send_status(t_s, pose)  # tell the partner at once, not at the next periodic status
+        self.write_log_row(t_s, pose)  # every state change is in the log, between the periodic rows
 
-        openings = sensing.openings()
-        if openings.front:
-            self.graph.mark_exit(jid, heading, "unexplored")
-        if openings.left:
-            self.graph.mark_exit(jid, turn_left(heading), "unexplored")
-        if openings.right:
-            self.graph.mark_exit(jid, turn_right(heading), "unexplored")
-
-        msg_fields: dict[str, object] = {}
-        if self.came_from is not None:
-            from_jid, from_dir = self.came_from
-            if from_jid != jid:
-                self.graph.connect(from_jid, from_dir, jid, opposite(heading))
-                from_junction = self.graph.junctions[from_jid]
-                msg_fields = {"from": [from_junction.x, from_junction.y], "dir": from_dir}
-
-        junction = self.graph.junctions[jid]
-        comms.send(self._message("junction", pos=[junction.x, junction.y],
-                                 exits=junction.exits, **msg_fields))
-
-        direction = self._choose_direction(jid, heading)
-        if direction is None:
-            # Already at the home junction; the state machine ends the mission.
-            motion.stop()
+    def act(self) -> None:
+        """Carry out the current state's action for this step."""
+        if self.state not in (State.EXPLORE, State.AVOID_HAZARD):
+            self.set_wheels(0.0, 0.0)  # REPORT_SURVIVOR, WAIT_PARTNER and DONE stand still
             return
-        if not motion.turn_to(direction_to_heading(direction)):
-            print(f"Robot {self.robot_id}: turn timed out at junction {jid}")
-        self.came_from = (jid, direction)
-        self.dist_since_junction_m = 0.0
-
-    def _choose_direction(self, jid: int, heading: str) -> str | None:
-        """Pick the exit to take at a junction.
-
-        While exploring, DFS chooses. When DFS has nothing left (or while
-        returning), BFS gives the shortest route to the start. If the start
-        cannot be reached through known corridors, the right-hand rule is
-        used, which always finds the exit of a maze without loops.
-
-        Args:
-            jid: Current junction id.
-            heading: Direction the robot faces ("N", "E", "S", "W").
-
-        Returns:
-            Direction to leave in, or None if this is the home junction.
-        """
-        if self.state == State.EXPLORE:
-            direction = self.graph.dfs_direction(jid, heading)
-            if direction is not None:
-                return direction
-            self.exploration_done = True
-
-        path = self.graph.path_to(jid, self.home_jid)
-        if len(path) == 1:
-            return None
-        if len(path) >= 2:
-            return self.graph.direction_between(path[0], path[1])
-        return right_hand_exit(self.graph.junctions[jid].exits, heading)
-
-    def _avoid_hazard(self) -> None:
-        """AVOID_HAZARD: back away, mark the corridor blocked and turn around."""
-        self.hazard_entries += 1
-        motion.stop()
-        motion.drive_distance(-config.HAZARD_REVERSE_M)
-        if self.came_from is not None:
-            jid, direction = self.came_from
-            self.graph.mark_exit(jid, direction, "blocked")
-            pose = motion.get_pose()
-            junction = self.graph.junctions[jid]
-            comms.send(self._message("hazard", pos=[pose.x, pose.y],
-                                     jid_pos=[junction.x, junction.y], dir=direction))
-        self._turn_around()
-
-    def _report_survivor(self) -> None:
-        """REPORT_SURVIVOR: stop, record and broadcast the survivor, flash LEDs."""
-        motion.stop()
-        if self.survivor_pos is None:
-            return
-        x, y = self.survivor_pos
-        self.graph.add_survivor(x, y)
-        self.survivors_reported += 1
-        print(f"Robot {self.robot_id}: survivor at ({x:.2f}, {y:.2f})")
-        comms.send(self._message("survivor", pos=[x, y]))
-        self._flash_leds()
-
-    def _give_way(self) -> None:
-        """GIVE_WAY: wait for the other robot; turn around if it does not pass.
-
-        Waiting is enough when the other robot is driving away. When the two
-        robots meet head-on, the priority robot also stops, so after the
-        timeout this robot turns around and clears the corridor.
-        """
-        motion.stop()
-        if self.robot.getTime() - self.give_way_since_s >= config.GIVE_WAY_TIMEOUT_S:
-            self._turn_around()
-            self.give_way_since_s = self.robot.getTime()
-
-    def _turn_around(self) -> None:
-        """Turn 180 degrees in a corridor.
-
-        The robot will arrive back at the junction it came from, so this
-        corridor must not be recorded as a connection; `came_from` is cleared.
-        """
-        pose = motion.get_pose()
-        if not motion.turn_to(pose.heading + math.pi):
-            print(f"Robot {self.robot_id}: turn-around timed out")
-        self.came_from = None
-
-    def _flash_leds(self) -> None:
-        """Blink the ring LEDs as a visible "survivor found" signal.
-
-        This blocks, but it calls robot.step() itself, so the simulation keeps
-        running, and it ends after a fixed time.
-        """
-        end_s = self.robot.getTime() + config.REPORT_FLASH_DURATION_S
-        while self.robot.getTime() < end_s:
-            # LEDs are on during the first half of every flash period.
-            phase = (self.robot.getTime() % config.REPORT_FLASH_PERIOD_S)
-            on = phase < config.REPORT_FLASH_PERIOD_S / 2
-            for led in self.leds:
-                led.set(int(on))
-            if self.robot.step(self.time_step_ms) == -1:
-                return
-        for led in self.leds:
-            led.set(0)
-
-    # --- output ----------------------------------------------------------
-
-    def _message(self, msg_type: str, **fields: object) -> dict:
-        """Build a radio message from this robot at the current time."""
-        return comms.make_message(msg_type, self.robot_id, self.robot.getTime(), **fields)
-
-    def _write_log_row(self) -> None:
-        """Write the current step to the CSV log (SPEC §8 columns)."""
-        pose = motion.get_pose()
-        self.log.write({
-            "run_id": config.RUN_ID,
-            "setup": config.SETUP,
-            "layout": self.layout,
-            "seed": config.SEED,
-            "t": f"{self.robot.getTime():.3f}",
-            "robot": self.robot_id,
-            "state": str(self.state),
-            "est_x": f"{pose.x:.4f}",
-            "est_y": f"{pose.y:.4f}",
-            "est_heading": f"{pose.heading:.4f}",
-            # true_x / true_y stay empty: only the supervisor may read them.
-            "survivors_found": self.survivors_reported,
-            "hazard_entries": self.hazard_entries,
-            "collisions": self.collisions,
-            "distance_m": f"{self.distance_m:.4f}",
-        })
-
-    def close(self) -> None:
-        """Stop the motors and close the log."""
-        motion.stop()
-        self.log.close()
+        before = self.follower.state
+        readings = self.sensors.read(self.robot.getTime(), self.odometry.travelled_m)
+        self.set_wheels(*self.follower.update(readings))
+        after = self.follower.state
+        # The hazard U-turn is BACK_OFF -> TURN -> CROSS -> TURN -> FOLLOW. It starts
+        # with BACK_OFF and ends when the follower is back in FOLLOW; the TURNs in
+        # between keep the flag as it is.
+        if after == FollowerState.BACK_OFF and before != FollowerState.BACK_OFF:
+            self.hazard_entries += 1
+            self.hazard_manoeuvre = True
+        elif after in (FollowerState.FOLLOW, FollowerState.PASS_OPENING):
+            self.hazard_manoeuvre = False
 
 
 def main() -> None:
-    """Create the robot and run the main loop until the simulation stops."""
+    """Create the robot and run the control loop until the simulation ends."""
     robot = Robot()
+    applied = apply_overrides(config, sys.argv[1:])
     scout = Scout(robot, parse_robot_id(sys.argv))
-    try:
-        while robot.step(scout.time_step_ms) != -1:
-            scout.step()
-    finally:
-        scout.close()
+    if applied:
+        scout.say(f"config overrides: {' '.join(applied)}")
+    # robot.step() returns -1 when Webots stops the simulation.
+    while robot.step(scout.time_step_ms) != -1:
+        scout.step()
+    scout.log.close()
+    scout.survivor_log.close()
 
 
 if __name__ == "__main__":
