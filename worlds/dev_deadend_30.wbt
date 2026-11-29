@@ -295,7 +295,7 @@ Solid {
     Pose { translation 0.0860 0 0.0340 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0500 0.0140 0.0120 } } ] }
     Pose { translation 0.0860 0 0.0000 rotation 0 1 0 0.0000 children [ Shape { appearance PBRAppearance { baseColor 1 1 1 roughness 1 metalness 0 } geometry Box { size 0.0120 0.0140 0.0800 } } ] }
   ]
-  name "exit_sign"
+  name "exit_sign_0"
 }
 
 DEF ROBOT_1 E-puck {

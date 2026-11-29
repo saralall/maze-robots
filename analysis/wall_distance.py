@@ -17,7 +17,7 @@ Usage:
         worlds/layouts/dev/corners.txt --cell-size 0.30 --robot 1 --every 1.0
 
 The cell size must be the one the world was built with (30 cm worlds: 0.30,
-12.5 cm worlds: 0.125, final mazes: 0.25).
+12.5 cm worlds: 0.125; the final mazes use the default, 0.30).
 """
 
 import argparse

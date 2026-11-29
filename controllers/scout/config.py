@@ -20,14 +20,14 @@ PRIORITY_ROBOT_ID = 1
 # comparable positions. The layout is the world file name without ".wbt"; the
 # start cell differs per maze because the mazes differ in size. Frame: maze
 # centre at (0, 0), x east, y north, heading 0 = east. The values are the
-# centres of the S / 2 cells in worlds/layouts/*.txt; tests/test_config.py
-# checks that they still match the layouts.
+# centres of the S (robot 1, entrance A) and < (robot 2, entrance B) cells in
+# worlds/layouts/*.txt; each robot faces the closed end of its alcove, robot 1
+# east (0) and robot 2 west (pi). tests/test_config.py checks that they still
+# match the layouts.
 START_POSES = {
-    "maze_a": {1: (-0.625, -0.625, 0.0), 2: (-0.625, -0.125, 0.0)},
-    "maze_b": {1: (-0.875, -0.875, 0.0), 2: (-0.125, -0.875, 0.0)},
-    "maze_c": {1: (-0.875, -0.875, 0.0), 2: (-0.375, -0.875, 0.0)},
-    "test_corridor": {1: (-0.625, 0.0, 0.0)},
-    "test_junction": {1: (-0.5, 0.0, 0.0)},
+    "maze_a": {1: (0.9, -0.3, 0.0), 2: (-0.9, 0.3, 3.141592653589793)},
+    "maze_b": {1: (0.9, 0.15, 0.0), 2: (-0.9, -0.15, 3.141592653589793)},
+    "maze_c": {1: (0.9, 0.0, 0.0), 2: (-0.9, 0.0, 3.141592653589793)},
 }
 
 # --- motion layer (Member B) -------------------------------------------------

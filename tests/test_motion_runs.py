@@ -161,3 +161,72 @@ def test_last_logged_time_reads_the_last_row_of_a_growing_log(tmp_path: Path) ->
     rows = "".join(f"r,{t / 10:.3f},1,0,0,0\nr,{t / 10:.3f},2,0,0,0\n" for t in range(3000))
     log.write_text("run_id,t,robot,true_x,true_y,true_heading\n" + rows, encoding="utf-8")
     assert run_motion_tests.last_logged_time(log) == pytest.approx(299.9)
+
+
+# --- final mazes -------------------------------------------------------------------
+
+
+def walk_poses(layout: "gen_maze.Layout", cells: list[tuple[int, int]], t0_s: float = 0.0) -> list:
+    """Synthetic poses: the robot's centre jumps from cell centre to cell centre, one second apart."""
+    return [(t0_s + i, *gen_maze.cell_center_m(layout, *cell), 0.0) for i, cell in enumerate(cells)]
+
+
+def test_judge_maze_solo_passes_the_grid_round_trip() -> None:
+    """A robot that drives the right-hand round trip (and up to each hazard) passes, with times at B and back at A."""
+    layout = motion_runs.load_maze_layout("maze_a")
+    poses = walk_poses(layout, gen_maze.right_hand_round_trip(layout))
+    # Cell centres are 15 cm from a hazard; the real robot stops about 4 cm from the tile.
+    for hr, hc in gen_maze.cells_with(layout, gen_maze.HAZARD_CHAR):
+        hx, hy = gen_maze.cell_center_m(layout, hr, hc)
+        i = next(i for i, (_, x, y, _) in enumerate(poses) if math.hypot(x - hx, y - hy) < layout.cell_size_m * 1.01)
+        t, x, y, h = poses[i]
+        poses.insert(i + 1, (t + 0.5, hx + (x - hx) * 0.65, hy + (y - hy) * 0.65, h))  # 4.5 cm from the tile edge
+    result = motion_runs.judge_maze(layout, poses)
+    _, a_to_b = gen_maze.round_trip_split(layout)
+    assert result.passed, result.reason
+    assert result.r1_at_b_s == a_to_b
+    assert result.r1_back_s == poses[-1][0]
+    assert result.coverage_pct == 100
+    assert result.survivors_entered == result.n_survivors
+    assert result.hazards_met == result.n_hazards  # the cell before a hazard is within HAZARD_MET_M of it
+
+
+def test_judge_maze_solo_fails_without_coming_back() -> None:
+    """Stopping at B is not a round trip."""
+    layout = motion_runs.load_maze_layout("maze_a")
+    trip = gen_maze.right_hand_round_trip(layout)
+    _, a_to_b = gen_maze.round_trip_split(layout)
+    result = motion_runs.judge_maze(layout, walk_poses(layout, trip[: a_to_b + 1]))
+    assert not result.passed
+    assert result.r1_back_s is None
+
+
+def test_judge_maze_pair_fails_when_the_robots_touch() -> None:
+    """Two robots whose centres come closer than two body radii touched each other."""
+    layout = motion_runs.load_maze_layout("maze_a")
+    trip = gen_maze.right_hand_round_trip(layout)
+    poses_1 = walk_poses(layout, trip)
+    poses_2 = [(t, x + 0.05, y, h) for t, x, y, h in poses_1]  # 5 cm beside robot 1 all the time
+    result = motion_runs.judge_maze(layout, poses_1, poses_2)
+    assert result.reason == "the robots touched each other"
+
+
+def test_survivor_seen_needs_distance_and_bearing() -> None:
+    """Facing the cylinder from 10 cm counts; the same spot facing away does not."""
+    layout = motion_runs.load_maze_layout("maze_a")
+    cell = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)[0]
+    sx, sy = gen_maze.survivor_position_m(layout, *cell)
+    facing = math.atan2(-0.10, 0.0) + math.pi  # standing 10 cm + camera offset south of it, looking north
+    x, y = sx, sy - 0.10 - motion_runs.CAMERA_FORWARD_M
+    assert motion_runs.survivor_seen(layout, [(0.0, x, y, facing)], cell)
+    assert not motion_runs.survivor_seen(layout, [(0.0, x, y, facing + math.pi)], cell)
+
+
+def test_harness_takes_robot_2_out_for_a_solo_run(tmp_path: Path) -> None:
+    """The solo world copy has robot 1 with the test controller and no robot 2; the supervisor stays."""
+    (tmp_path / "worlds").mkdir()
+    text = run_motion_tests.build_world("maze_a", "motion_test_30", ["MODE=p"], 3, "run_y", tmp_path, solo=True).read_text(encoding="utf-8")
+    assert "DEF ROBOT_1 E-puck" in text and "ROBOT_2" not in text
+    assert 'controller "motion_test_30"' in text
+    assert 'controller "supervisor_logger"' in text
+    assert text.count("E-puck {") == 1
