@@ -4,7 +4,7 @@ Plan: in 12.5 cm corridors a centred robot sees both walls (gap 2.55 cm per side
 both IR sensors read about 104), and ps5 - ps2 changes by about 9 counts per
 millimetre of offset, so the robot keeps itself centred with that difference.
 Everything else (openings, corners, dead ends, hazards) is handled by the rules in
-controllers/motion_common/wallfollow.py.
+controllers/scout/motion.py.
 
 Units: metres, seconds, radians; IR and floor values are raw e-puck readings.
 This module uses no devices and imports nothing from Webots.
@@ -35,6 +35,8 @@ FRONT_ALIGNED_TOLERANCE_RAD = 0.35  # about 20 degrees; a larger heading error m
 RIGHT_WAS_SEEN_IR = 85.0  # an opening needs the earlier readings at least this high (a wall in reach) ...
 RIGHT_LOST_IR = 75.0  # ... and the latest ones below this (about the "nothing" level of 67 plus noise)
 HAZARD_GS_BELOW = 480.0  # floor about 770, hazard 300-405, and a dip to about 540 when the robot accelerates hard (580 gave false hazards above 0.08 m/s)
+HAZARD_CONFIRM_STEPS = 3  # low readings in a row before it counts as a hazard (filters single dips)
+TURNAROUND_MAX_DRIVE_M = 0.25  # two front-blocked left turns closer than this = dead-end turnaround
 SETTLE_DISTANCE_M = 0.02  # after a manoeuvre, no new opening is accepted before this distance
 
 # --- manoeuvres -------------------------------------------------------------

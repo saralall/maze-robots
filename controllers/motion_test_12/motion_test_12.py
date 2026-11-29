@@ -2,7 +2,7 @@
 
 Purpose: a small reactive controller (no map, no junction logic) used to decide
 between the 30 cm and the 12.5 cm corridor plan. It is separate from the scout
-controller. The decision logic is in controllers/motion_common/wallfollow.py and the
+controller. The decision logic is in controllers/scout/motion.py and the
 numbers are in config.py next to this file.
 
 Devices used: ps0-ps7, gs0-gs2, compass, wheel motors and wheel sensors (through

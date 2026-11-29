@@ -1,4 +1,4 @@
-"""Tests for controllers/motion_common/wallfollow.py and the two controller configs.
+"""Tests for controllers/scout/motion.py and the two controller configs.
 
 Pure Python (no Webots). A tiny simulator feeds the follower synthetic sensor values
 and checks its decisions: the sign of the steering, the three events (opening on the
@@ -15,10 +15,10 @@ from typing import Any
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "controllers" / "motion_common"))
+sys.path.insert(0, str(ROOT / "controllers" / "scout"))
 
-import wallfollow  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-from wallfollow import Sensors, State, WallFollower  # pyright: ignore[reportMissingImports]
+import motion as wallfollow  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+from motion import Sensors, State, WallFollower  # pyright: ignore[reportMissingImports]
 
 NOTHING = 67.0  # IR reading with nothing in range
 FLOOR, HAZARD = 770.0, 390.0  # floor sensor readings
@@ -218,6 +218,29 @@ def test_wall_ahead_turns_left_and_a_dead_end_is_two_left_turns() -> None:
     assert abs(rig.follower.nominal_rad) == pytest.approx(math.pi)
 
 
+def test_dead_end_counts_one_turnaround() -> None:
+    """Two front-blocked left turns with a short drive between them count as one dead-end turnaround."""
+    rig = Rig("30", "p")
+    rig.run(2, right=rig.cfg.RIGHT_TARGET_IR, front=150)
+    finish_turn(rig, math.pi / 2)
+    assert rig.follower.turnarounds == 0
+    rig.run(5, right=rig.cfg.RIGHT_TARGET_IR, advance=0.036)  # 18 cm across the dead end
+    rig.run(2, right=rig.cfg.RIGHT_TARGET_IR, front=150)
+    finish_turn(rig, math.pi)
+    assert rig.follower.turnarounds == 1
+
+
+def test_two_left_corners_far_apart_are_not_a_turnaround() -> None:
+    """Left turns at two corners a wall length apart are normal corners, not a dead end."""
+    rig = Rig("30", "p")
+    rig.run(2, right=rig.cfg.RIGHT_TARGET_IR, front=150)
+    finish_turn(rig, math.pi / 2)
+    rig.run(20, right=rig.cfg.RIGHT_TARGET_IR, advance=0.03)  # 60 cm
+    rig.run(2, right=rig.cfg.RIGHT_TARGET_IR, front=150)
+    finish_turn(rig, math.pi)
+    assert rig.follower.turnarounds == 0
+
+
 def test_front_blocked_at_an_angle_only_realigns() -> None:
     """A side wall seen by the front sensors while the heading is far off the corridor direction: no left turn."""
     rig = Rig("30", "p")
@@ -232,7 +255,7 @@ def test_hazard_is_a_u_turn_over_to_the_far_wall() -> None:
     """Hazard: back off, turn left, cross to the far wall, turn left again (heading reversed, on the other wall)."""
     rig = Rig("30", "p")
     rig.run(3, right=rig.cfg.RIGHT_TARGET_IR)
-    rig.step(right=rig.cfg.RIGHT_TARGET_IR, floor=HAZARD)
+    rig.run(rig.cfg.HAZARD_CONFIRM_STEPS, right=rig.cfg.RIGHT_TARGET_IR, floor=HAZARD)
     assert rig.follower.state == State.BACK_OFF
     rig.step(advance=-rig.cfg.BACKOFF_DISTANCE_M - 0.001)
     assert rig.follower.state == State.TURN
@@ -245,6 +268,52 @@ def test_hazard_is_a_u_turn_over_to_the_far_wall() -> None:
     finish_turn(rig, math.pi)
     assert rig.follower.state == State.FOLLOW
     assert abs(rig.follower.nominal_rad) == pytest.approx(math.pi)
+
+
+def test_single_dark_floor_readings_are_not_a_hazard() -> None:
+    """Fewer low floor readings in a row than HAZARD_CONFIRM_STEPS (a dip while accelerating) are ignored."""
+    rig = Rig("30", "p")
+    rig.run(3, right=rig.cfg.RIGHT_TARGET_IR)
+    for _ in range(5):
+        rig.run(rig.cfg.HAZARD_CONFIRM_STEPS - 1, right=rig.cfg.RIGHT_TARGET_IR, floor=HAZARD)
+        rig.step(right=rig.cfg.RIGHT_TARGET_IR)
+    assert rig.follower.state == State.FOLLOW
+
+
+def test_hazard_count_restarts_at_a_turn() -> None:
+    """Low readings before a turn and after it are not "in a row", so they don't add up to a hazard."""
+    rig = Rig("30", "p")
+    rig.run(3, right=rig.cfg.RIGHT_TARGET_IR)
+    rig.run(rig.cfg.HAZARD_CONFIRM_STEPS - 2, right=rig.cfg.RIGHT_TARGET_IR, floor=HAZARD)
+    rig.step(right=rig.cfg.RIGHT_TARGET_IR, front=150, floor=HAZARD)  # one short of a hazard, then a wall
+    assert rig.follower.state == State.TURN
+    rig.heading = math.pi / 2  # the turn is done; the floor stays dark the whole time
+    for _ in range(rig.cfg.TURN_CONFIRM_STEPS):
+        rig.step(right=rig.cfg.RIGHT_TARGET_IR, floor=HAZARD)
+    assert rig.follower.state == State.FOLLOW
+    rig.step(right=rig.cfg.RIGHT_TARGET_IR, floor=HAZARD)  # only the first low reading after the turn
+    assert rig.follower.state == State.FOLLOW
+
+
+def test_odometry_straight_line_along_heading() -> None:
+    """Both wheels turning by the same angle move the estimate along the compass heading."""
+    odo = wallfollow.Odometry(wallfollow.Pose(0.9, -0.3, 0.0))
+    odo.update(5.0, 5.0, math.pi / 2)  # first reading only sets the reference
+    angle = 0.1 / wallfollow.WHEEL_RADIUS_M  # 10 cm of wheel travel
+    pose = odo.update(5.0 + angle, 5.0 + angle, math.pi / 2)
+    assert pose.x == pytest.approx(0.9)
+    assert pose.y == pytest.approx(-0.2)
+    assert pose.heading == pytest.approx(math.pi / 2)
+    assert odo.distance_m == pytest.approx(0.1)
+
+
+def test_odometry_turn_in_place_does_not_move() -> None:
+    """Wheels turning in opposite directions change the heading but not x and y."""
+    odo = wallfollow.Odometry(wallfollow.Pose(0.0, 0.0, 0.0))
+    odo.update(0.0, 0.0, 0.0)
+    pose = odo.update(-1.0, 1.0, 0.5)
+    assert (pose.x, pose.y) == pytest.approx((0.0, 0.0))
+    assert pose.heading == pytest.approx(0.5)
 
 
 def test_turning_is_a_left_turn_for_a_positive_error_and_always_ends() -> None:
