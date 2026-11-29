@@ -6,9 +6,11 @@ compare the robots' own estimates against. It never sends anything to the robots
 Devices used: none of its own; it is a Supervisor and reads the position and
 orientation of the nodes named ROBOT_1 and ROBOT_2 (DEF names set by
 scripts/gen_maze.py). Checked in Webots R2025a batch mode: the logged start
-poses match the layouts. Not yet run with moving robots.
+poses match the layouts; used in every headless motion test and experiment run.
 
-Output: results/true_<world name>.csv, appended to if it already exists.
+Output: results/true_<world name>.csv, appended to if it already exists. Runs
+started from the Webots window all use the run id "dev", so they can't be told
+apart in that file; the experiments use the batch runner, which gives each run its own id.
 Logging stops at the run time limit (SPEC section 1); the simulation itself keeps going.
 """
 
