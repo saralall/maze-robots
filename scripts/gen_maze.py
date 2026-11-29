@@ -140,6 +140,8 @@ EAST, WEST = 0, 2
 # Webots DEF names. The supervisor_logger controller finds the robots by these names.
 ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
 SUPERVISOR_CONTROLLER = "supervisor_logger"
+# Both robots run the scout by default, so a maze world works as soon as it is opened.
+ROBOT_CONTROLLER = "scout"
 
 # Same proto URLs as worlds/maze_test.wbt, so every world uses the same Webots version.
 WORLD_HEADER = """#VRML_SIM R2025a utf8
@@ -689,7 +691,9 @@ def _viewpoint_node(layout: Layout) -> str:
     return f"Viewpoint {{\n  orientation {orientation} {angle_rad:.6f}\n  position 0 {y_m:.4f} {z_m:.4f}\n}}\n"
 
 
-def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: float = 0.0) -> str:
+def _epuck_node(
+    layout: Layout, def_name: str, row: int, col: int, heading_rad: float = 0.0, controller: str = ROBOT_CONTROLLER
+) -> str:
     """Build the Webots text for one e-puck with all sensors the project needs.
 
     Device names are the Webots defaults (listed in SPEC section 5):
@@ -697,7 +701,6 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: 
     turret slot). The radio ``emitter`` and ``receiver`` are already built into
     the E-puck PROTO (channel 1), so they are not added again: a second device
     with the same name would make ``getDevice()`` ambiguous.
-    The controller is left empty until the team has a scout controller.
     Each robot also gets a unique name (e.g. "robot_1"), because Webots requires
     robot names to be unique and both would otherwise be called "e-puck".
     The robot id (1 or 2) is passed as the controller's first argument, so the
@@ -709,6 +712,7 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: 
         row: Start cell row.
         col: Start cell column.
         heading_rad: Direction the robot faces, counter-clockwise from east.
+        controller: Controller folder name, or "<none>" for no controller.
 
     Returns:
         An E-puck node, facing east unless a heading is given.
@@ -720,7 +724,7 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: 
     return f"""DEF {def_name} E-puck {{
   translation {x_m:.4f} {y_m:.4f} {ROBOT_START_Z_M:.4f}
 {rotation}  name "{def_name.lower()}"
-  controller "<none>"
+  controller "{controller}"
   controllerArgs [
     "{robot_id}"
   ]
@@ -737,11 +741,12 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: 
 """
 
 
-def build_world(layout: Layout) -> str:
+def build_world(layout: Layout, robot_controller: str = ROBOT_CONTROLLER) -> str:
     """Create the full .wbt file text for a layout.
 
     Args:
         layout: The validated maze.
+        robot_controller: Controller of both robots ("scout", or "<none>" for the dev worlds).
 
     Returns:
         The world file content.
@@ -768,7 +773,7 @@ def build_world(layout: Layout) -> str:
     parts += [_exit_tile_node(layout, i, r, c) for i, (r, c, _) in enumerate(starts)]
     parts += [sign for i, (r, c, _) in enumerate(starts) if (sign := _exit_sign_node(layout, i, r, c))]
     for name, (r, c, direction) in zip(ROBOT_DEF_NAMES, starts, strict=False):
-        parts.append(_epuck_node(layout, name, r, c, heading_rad(direction)))
+        parts.append(_epuck_node(layout, name, r, c, heading_rad(direction), robot_controller))
     # The Supervisor is a robot without a body that can read every true position.
     parts.append(f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n}}\n')
     return "\n".join(parts)

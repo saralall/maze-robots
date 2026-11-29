@@ -323,7 +323,7 @@ Or in Webots: **File → Open World…** → pick a file in `worlds/`.
 ### In the Webots window
 
 1. `webots worlds/maze_a.wbt` (or `maze_b`, `maze_c`) from the project root.
-2. In the scene tree select **ROBOT_1** → `controller` → **Select…** → `scout`. Do the same for **ROBOT_2**. Leave `controllerArgs` as they are (`"1"` / `"2"`, the robot id).
+2. Both robots already run the `scout` controller; `controllerArgs` hold the robot id (`"1"` / `"2"`).
 3. Press **Run** (▶). Expected behaviour:
    - Each robot follows the right wall from its own entrance.
    - The green body LED lights at each survivor.

@@ -54,8 +54,9 @@ MODES = ("bang_bang", "p")
 # Webots flags: no window content, as fast as possible.
 WEBOTS_FLAGS = ("--batch", "--mode=fast", "--no-rendering", "--minimize", "--stdout", "--stderr")
 FIRST_PORT = 2000  # each parallel Webots needs its own port
-# The robot nodes in the generated worlds look like this (see scripts/gen_maze.py).
-ROBOT_ARGS = re.compile(r'controller "<none>"\n  controllerArgs \[\n    "(\d)"\n  \]')
+# The robot nodes in the generated worlds look like this (see scripts/gen_maze.py); the
+# controller is "scout" in the mazes and "<none>" in the dev worlds.
+ROBOT_ARGS = re.compile(r'controller "[^"]+"\n  controllerArgs \[\n    "(\d)"\n  \]')
 EVENT_LINE = re.compile(r"\] t=")
 POLL_INTERVAL_S = 0.5  # how often the log is checked while Webots runs
 LOG_TAIL_BYTES = 400  # enough to hold the last row of the log
@@ -91,7 +92,7 @@ def build_world(
 
     text, n_robots = ROBOT_ARGS.subn(set_controller, text)
     if n_robots == 0:
-        raise ValueError(f"{world} has no robot with controller <none>")
+        raise ValueError(f"{world} has no robot node with a robot id argument")
     old_info = "WorldInfo {\n  basicTimeStep"
     if old_info not in text:
         raise ValueError("unexpected WorldInfo in the world file")
