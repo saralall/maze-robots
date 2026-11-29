@@ -10,9 +10,11 @@ run logs, and writes PNG charts to results/charts/:
     wall_gap.png             right-wall gap while hugging, P (T3) vs bang-bang (T4)
     pose_error.png           odometry error over time, one T1 run per layout (T5)
     trajectory_<layout>.png  estimated vs true path of robot 1 in one T1 run
+    staggered_start.png      mission time vs robot 2's start delay (T3 at 0 s, T7)
 
-Setups always keep the same colour (T1 blue, T2 orange, T3 aqua, T4 yellow), so a
-setup looks the same in every chart. Devices used: none.
+Setups always keep the same colour (T1 blue, T2 orange, T3 aqua, T4 yellow,
+T6 magenta), so a setup looks the same in every chart. T7 is only in
+staggered_start.png (see SETUPS). Devices used: none.
 
 Usage:
     uv run python analysis/plots.py
@@ -38,10 +40,15 @@ import experiments  # pyright: ignore[reportMissingImports]  # found via the sys
 RESULTS_DIR = ROOT / "results"
 CHARTS_DIR = RESULTS_DIR / "charts"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")
-SETUPS = ("T1", "T2", "T3", "T4")
-SETUP_LABELS = {"T1": "T1 one robot", "T2": "T2 two, no radio", "T3": "T3 two, radio", "T4": "T4 radio, bang-bang"}
-# Fixed categorical order of a validated colour-blind-safe palette (blue, orange, aqua, yellow).
-COLOURS = {"T1": "#2a78d6", "T2": "#eb6834", "T3": "#1baf7a", "T4": "#eda100"}
+# Setups in the bar charts. T7 is left out on purpose: its five runs have five
+# different start delays, so one bar with an error bar would mix a setting we chose
+# with run-to-run spread. staggered_start.png shows T7 against the delay instead.
+SETUPS = ("T1", "T2", "T3", "T4", "T6")
+SETUP_LABELS = {"T1": "T1 one robot", "T2": "T2 two, no radio", "T3": "T3 two, radio", "T4": "T4 radio, bang-bang",
+                "T6": "T6 partner failed"}
+# Fixed categorical order of a validated colour-blind-safe palette (blue, orange, aqua,
+# yellow, magenta).
+COLOURS = {"T1": "#2a78d6", "T2": "#eb6834", "T3": "#1baf7a", "T4": "#eda100", "T6": "#e87ba4"}
 LAYOUT_COLOURS = {"maze_a": "#2a78d6", "maze_b": "#eb6834", "maze_c": "#1baf7a"}
 TEXT, MUTED, GRID = "#222222", "#666666", "#e4e4e4"
 
@@ -70,13 +77,13 @@ def grouped_bars(rows: list[dict[str, str]], metric: str, title: str, ylabel: st
         limit: Optional horizontal reference line (e.g. the 300 s time limit).
     """
     fig, ax = plt.subplots(figsize=(7, 3.8), dpi=150)
-    width = 0.2
+    width = 0.8 / len(SETUPS)
     for i, setup in enumerate(SETUPS):
         means, stds, xs = [], [], []
         for j, layout in enumerate(LAYOUTS):
             values = [float(r[metric]) for r in rows if r["setup"] == setup and r["layout"] == layout and r[metric]]
             if values:
-                xs.append(j + (i - 1.5) * width)
+                xs.append(j + (i - (len(SETUPS) - 1) / 2) * width)
                 means.append(statistics.fmean(values))
                 stds.append(statistics.stdev(values) if len(values) > 1 else 0.0)
         if xs:
@@ -89,7 +96,7 @@ def grouped_bars(rows: list[dict[str, str]], metric: str, title: str, ylabel: st
     ax.set_xticks(range(len(LAYOUTS)), LAYOUTS)
     style(ax, title, ylabel)
     # Below the plot, so it never covers bars or the time-limit line.
-    ax.legend(frameon=False, fontsize=8, ncol=4, loc="upper center", bbox_to_anchor=(0.5, -0.1))
+    ax.legend(frameon=False, fontsize=8, ncol=3, loc="upper center", bbox_to_anchor=(0.5, -0.1))
     fig.tight_layout()
     fig.savefig(CHARTS_DIR / filename, bbox_inches="tight")
     plt.close(fig)
@@ -115,6 +122,28 @@ def wall_gap_chart(rows: list[dict[str, str]]) -> None:
     axes[0].legend(frameon=False, fontsize=8, ncol=2, loc="upper left", bbox_to_anchor=(0, -0.1))
     fig.tight_layout()
     fig.savefig(CHARTS_DIR / "wall_gap.png", bbox_inches="tight")
+    plt.close(fig)
+
+
+def staggered_start_chart(rows: list[dict[str, str]]) -> None:
+    """Mission time against robot 2's start delay: T3 (delay 0) and the T7 runs, one line per layout."""
+    fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
+    for layout in LAYOUTS:
+        runs = [r for r in rows if r["layout"] == layout and r["time_s"]]
+        # One T3 run is enough for delay 0: the T3 seeds differ by less than 0.1 s.
+        points = sorted(
+            (float(r["robot2_delay_s"]), float(r["time_s"]))
+            for r in runs
+            if r["setup"] == "T7" or (r["setup"] == "T3" and r["seed"] == "1")
+        )
+        if points:
+            ax.plot([d for d, _ in points], [t for _, t in points], "o-", color=LAYOUT_COLOURS[layout],
+                    linewidth=1.5, markersize=5, label=layout)
+    style(ax, "Mission time when robot 2 starts late (T3 = 0 s, T7)", "mission time (s)")
+    ax.set_xlabel("robot 2 start delay (s)", color=MUTED)
+    ax.legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(CHARTS_DIR / "staggered_start.png")
     plt.close(fig)
 
 
@@ -191,6 +220,7 @@ def main() -> int:
                  "time_full_coverage.png")
     grouped_bars(rows, "distance_total_m", "Total distance driven by all robots", "metres", "distance.png")
     wall_gap_chart(rows)
+    staggered_start_chart(rows)
     pose_error_chart()
     for layout in LAYOUTS:
         trajectory_chart(layout)

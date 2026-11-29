@@ -33,3 +33,9 @@ def test_failures_name_the_reason() -> None:
     two = [[row("90", "DONE", "3")], [row("90", "DONE", "2")]]
     assert run_experiments.verdict(two, 3).startswith("FAIL robot 2 knows")
     assert run_experiments.verdict([[]], 3) == "FAIL robot 1 not DONE"
+
+
+def test_start_delay_only_in_t7() -> None:
+    """Robot 2 starts 6 s x seed late in T7 and at once in every other setup."""
+    assert run_experiments.start_delay_s("T7", 3) == 18.0
+    assert run_experiments.start_delay_s("T3", 3) == 0.0

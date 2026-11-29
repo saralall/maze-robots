@@ -21,8 +21,10 @@ Webots window.
   | T3 | 2 | on | P (PD) | What does the radio "half done" rule give? |
   | T4 | 2 | on | bang-bang | P vs bang-bang (compare with T3) |
   | T5 | (all runs) | | | Odometry estimate vs true position |
+  | T6 | 1 | on | P (PD) | Partner failure: what does the radio rule cost if robot 2 never comes? |
+  | T7 | 2 | on | P (PD) | Staggered start: robot 2 starts late, 6 s × run number (6–30 s) |
 
-- **Runs:** 5 seeds per setup and maze, so 60 runs in total. **Every run succeeded:**
+- **Runs:** 5 seeds per setup and maze, so 90 runs in total. **Every run succeeded:**
   every survivor was reported, every corridor cell was visited, every robot finished
   before the 300 s limit, and there were no collisions and no hazard entries.
 - **Measured from the logs:**
@@ -37,8 +39,9 @@ Webots window.
 - **Definitions to state next to the tables:**
   - A run *succeeds* when every robot is DONE before 300 s, every survivor is
     reported and every corridor cell is visited. (The runner's PASS/FAIL line checks
-    only the first two; the coverage comes from the true log in the analysis.) Collisions and hazard entries are counted separately and don't make a run
-    fail (SPEC: entering a hazard is a mistake, not a failure). All 60 runs had none.
+    only the first two; the coverage comes from the true log in the analysis.)
+    Collisions and hazard entries are counted separately and don't make a run fail
+    (SPEC: entering a hazard is a mistake, not a failure). All 90 runs had none.
   - `survivors_found` in a scout log counts the survivors a robot *knows*: the ones it
     saw plus the ones it received by radio. The `source` column of
     `survivors_*.csv` tells them apart.
@@ -102,12 +105,63 @@ Chart: `wall_gap.png`.
   more corrections, and the robot is more often at an angle when it reaches a turn.
 - **Hypothesis confirmed:** P control is steadier and faster.
 
+### Partner failure (T6)
+
+Robot 1 alone, radio on: it reaches B, waits for a "half done" message that never
+comes, gives up after the 30 s timeout and drives back to A.
+
+| Maze | T1 (no radio) | T6 (radio, partner failed) | T3 (radio, partner works) |
+|---|---|---|---|
+| maze_a | 173.7 | 203.7 | 94.1 |
+| maze_b | 228.2 | 258.3 | 118.9 |
+| maze_c | 249.3 | 279.4 | 129.2 |
+
+- **The cost of cooperating is exactly the timeout:** T6 = T1 + 30 s on every maze,
+  with the same distance. The mission still succeeds, so the fallback works.
+- **The margin is small in the large maze:** maze_c finishes at 279 s, 21 s before
+  the 300 s limit. A longer timeout or more survivor stops would make it fail. This
+  is the trade-off of the timeout value: long enough for a partner that is late
+  (see T7), short enough for a partner that has failed.
+
+### Staggered start (T7)
+
+Chart: `staggered_start.png`. Robot 2 starts 6, 12, 18, 24 or 30 s after robot 1
+(runs 1–5); T3 is the point at 0 s.
+
+**Design.** In T7 the run number (the runner's `--seeds` value) sets the delay:
+delay = 6 s × run number (`start_delay_s()` in `scripts/run_experiments.py`). The run
+number is also the random seed, but the seed only changes the sensor noise, which moves
+the mission time by less than 0.1 s (T1–T4, T6). So each delay is run once: repeating
+it with other seeds would give the same number again. Because the five runs are five
+different settings, T7 is not averaged: `summary_by_setup.csv` has one row per delay,
+and T7 has no bar in the bar charts (a mean with an error bar would mix a delay we
+chose with run-to-run spread). `staggered_start.png` shows it against the delay.
+
+| Maze | 0 s (T3) | 6 s | 12 s | 18 s | 24 s | 30 s |
+|---|---|---|---|---|---|---|
+| maze_a | 94.1 | 100.2 | 106.0 | 112.0 | 118.0 | 124.0 |
+| maze_b | 118.9 | 124.9 | 130.8 | 136.8 | 142.9 | 148.9 |
+| maze_c | 129.2 | 135.2 | 141.2 | 147.1 | 153.1 | 159.2 |
+
+- **Mission time grows by the delay, one to one:** the late robot's half takes as long
+  as before, and the mission ends when it arrives.
+- **Robot 1 waits longer at B:** about 8 s + the delay in maze_a. When the wait
+  reaches the 30 s timeout, robot 1 gives up and starts to drive back. A few seconds
+  later robot 2's "half done" arrives and robot 1 stops where it is (maze_a, 30 s:
+  timeout at 116 s, DONE at 124 s). This happens at 24 s and 30 s in maze_a and only
+  at 30 s in maze_b and maze_c, where the first robot's wait without delay is shorter
+  (3 s and 2.6 s instead of 8 s). It drove only about 0.15–0.6 m more, so the timeout
+  firing early costs almost nothing when the partner is merely late.
+- **Search time:** time until all survivors are found grows with the delay in maze_a
+  and maze_c, where robot 2's half holds the last survivor. In maze_b it stays at 92 s,
+  because robot 1 finds the last one.
+
 ### Localisation accuracy (T5)
 
 Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated vs true path).
 
 - **Size of the error:**
-  - Mean odometry error over all 60 runs: 2.2–2.9 cm. Largest error in any run: 5.1 cm.
+  - Mean odometry error over all 90 runs: 2.1–2.9 cm. Largest error in any run: 5.1 cm.
   - The arrival check uses a radius of 30 cm and the next dead end is ≥ 60 cm away, so
     the margin is about 6 times the worst error. The coloured-panel fallback (SPEC §6)
     is not needed.
@@ -130,7 +184,8 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
   average of the IR readings, 3-reading hazard confirmation, compass-based turns).
 - So the variation between runs comes from the mazes and the setups, not from chance.
 - A limitation to state in the report: survivor positions and start poses were not
-  varied.
+  varied. T6 and T7 add variation of a different kind (a failed partner and a late
+  start); in T7 the five runs differ on purpose, one start delay each.
 
 ## Observations made while testing (worth a paragraph in the report)
 
@@ -147,7 +202,7 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
 ## How to reproduce
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # 60 runs, about 15 min with 3 parallel Webots
+uv run python scripts/run_experiments.py --seeds 5   # 90 runs, about 25 min with 3 parallel Webots
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 ```

@@ -30,6 +30,9 @@ Metrics (per run):
                          gap between the body and the right wall while hugging it
                          (heading along a corridor, gap below 6 cm): how steady the
                          wall following is (T4, P vs bang-bang).
+    robot2_delay_s       how late robot 2 started (T7; 0 in the other setups).
+    wait_partner_s       longest time a robot stood in WAIT_PARTNER at the other
+                         entrance (T3, T6, T7); blank if no robot waited.
 
 True positions are used here only, for judging; the robots never see them.
 Devices used: none. Pure Python.
@@ -52,6 +55,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
 import motion_runs  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
+import run_experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
 import wall_distance  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
 
 RESULTS_DIR = ROOT / "results"
@@ -68,7 +72,7 @@ SUMMARY_COLUMNS = (
     "collisions", "hazard_entries", "mean_pose_error_m",
     "seed", "n_robots", "n_survivors", "time_all_survivors_s", "time_full_coverage_s", "coverage_pct",
     "survivor_pos_error_m", "max_pose_error_m", "final_pose_error_m", "min_clearance_cm",
-    "gap_mean_cm", "gap_std_cm",
+    "gap_mean_cm", "gap_std_cm", "robot2_delay_s", "wait_partner_s",
 )
 
 Pose = tuple[float, float, float, float]  # t_s, x_m, y_m, heading_rad
@@ -178,6 +182,16 @@ def done_time(scout_rows: list[dict[str, str]]) -> float | None:
     return next((float(r["t"]) for r in scout_rows if r["state"] == "DONE"), None)
 
 
+def wait_time(scout_rows: list[dict[str, str]]) -> float | None:
+    """Seconds a robot spent in WAIT_PARTNER (first to last such log row), or None if never.
+
+    The log has a row only every few steps, so the result can be up to one log
+    period (about 0.16 s) short: a 30 s timeout shows as 29.86-29.98 s.
+    """
+    times = [float(r["t"]) for r in scout_rows if r["state"] == "WAIT_PARTNER"]
+    return times[-1] - times[0] if times else None
+
+
 def match_survivors(
     reports: list[tuple[float, float, float]], true_positions: list[tuple[float, float]]
 ) -> tuple[dict[int, float], list[float]]:
@@ -264,6 +278,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     finals = [pose_errors(scout[r][-1:], true[r]) for r in robot_ids]
     min_clearance = min((min(c) for c in clearances.values() if c), default=math.nan)
     gaps = [g for r in robot_ids for g in hugging_gaps_m(layout, true[r])]
+    waits = [w for r in robot_ids if (w := wait_time(scout[r])) is not None]
 
     def rounded(value: float | None, digits: int = 3) -> float | str:
         """Round a value for the CSV; None becomes an empty cell."""
@@ -292,6 +307,8 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "min_clearance_cm": rounded(min_clearance * 100, 2),
         "gap_mean_cm": rounded(statistics.fmean(gaps) * 100 if gaps else None, 3),
         "gap_std_cm": rounded(statistics.pstdev(gaps) * 100 if gaps else None, 3),
+        "robot2_delay_s": run_experiments.start_delay_s(setup, int(seed)),
+        "wait_partner_s": rounded(max(waits) if waits else None, 2),
     }
 
 
@@ -306,22 +323,26 @@ def std_or_blank(values: list[float]) -> float | str:
 
 
 def aggregate(rows: list[dict]) -> list[dict]:
-    """Means and standard deviations per (layout, setup) for the report tables.
+    """Means and standard deviations per (layout, setup, robot 2 delay) for the report tables.
+
+    The delay is part of the group because T7 gives each run its own start delay:
+    a mean over different delays would mix a setting we chose with run-to-run
+    spread. In every other setup the delay is 0, so the groups are the setups.
 
     Args:
         rows: Summary rows (values as read back from the CSV, i.e. strings).
 
     Returns:
-        One row per (layout, setup) with run count, success rate and mean/std of
-        the time, distance and error metrics (blank cells are left out of the means).
+        One row per (layout, setup, delay) with run count, success rate and mean/std
+        of the time, distance and error metrics (blank cells are left out of the means).
     """
     metrics = ("time_s", "time_all_survivors_s", "time_full_coverage_s", "distance_total_m",
                "mean_pose_error_m", "final_pose_error_m", "survivor_pos_error_m", "min_clearance_cm",
-               "gap_mean_cm", "gap_std_cm")
+               "gap_mean_cm", "gap_std_cm", "wait_partner_s")
     out = []
-    for key in sorted({(r["layout"], r["setup"]) for r in rows}):
-        group = [r for r in rows if (r["layout"], r["setup"]) == key]
-        row: dict = {"layout": key[0], "setup": key[1], "runs": len(group),
+    for key in sorted({(r["layout"], r["setup"], float(r["robot2_delay_s"])) for r in rows}):
+        group = [r for r in rows if (r["layout"], r["setup"], float(r["robot2_delay_s"])) == key]
+        row: dict = {"layout": key[0], "setup": key[1], "robot2_delay_s": key[2], "runs": len(group),
                      "success_rate": round(sum(str(r["success"]) == "True" for r in group) / len(group), 3),
                      "collisions": sum(int(r["collisions"]) for r in group),
                      "hazard_entries": sum(int(r["hazard_entries"]) for r in group)}

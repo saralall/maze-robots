@@ -12,6 +12,10 @@ Setups (SPEC §11):
     T2  two robots, no radio: each drives the full round trip.
     T3  two robots with radio: the "half done" stop rule and shared survivors.
     T4  as T3 but with bang-bang wall following instead of P (compare with T3).
+    T6  robot 1 alone with radio on: the partner has failed. Robot 1 waits at B
+        until the timeout, then drives back (what does cooperation cost then?).
+    T7  as T3, but robot 2 starts late: 6 s x seed (6, 12, ..., 30 s), so the
+        five seeds give five different start delays.
 T5 (odometry vs true position) needs no runs of its own: every run logs both.
 
 Run id: <layout>-<setup>-<seed as two digits>, e.g. maze_b-T2-03 (SPEC §8). Each run
@@ -23,7 +27,7 @@ Devices used: none. It starts Webots as a separate program (it must be on the PA
 
 Usage:
     uv run python scripts/run_experiments.py --layouts maze_a --setups T3 --seeds 1
-    uv run python scripts/run_experiments.py                     # everything: 3 x 4 x 5 runs
+    uv run python scripts/run_experiments.py                     # everything: 3 x 6 x 5 runs
 """
 
 import argparse
@@ -51,6 +55,8 @@ SETUPS = {
     "T2": {"solo": False, "overrides": ["RADIO_ENABLED=0", "MODE=p"]},
     "T3": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"]},
     "T4": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=bang_bang"]},
+    "T6": {"solo": True, "overrides": ["RADIO_ENABLED=1", "MODE=p"]},
+    "T7": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "delay_per_seed_s": 6.0},
 }
 # The supervisor stops logging at 300 s (SPEC §1); 299 s is the last full sample.
 SIM_SECONDS = 299.0
@@ -63,6 +69,11 @@ TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 12
 def run_id_for(layout: str, setup: str, seed: int) -> str:
     """Build the shared run id, e.g. "maze_b-T2-03" (SPEC §8)."""
     return f"{layout}-{setup}-{seed:02d}"
+
+
+def start_delay_s(setup: str, seed: int) -> float:
+    """Return robot 2's start delay in seconds for a setup and seed (0 if it starts at once)."""
+    return SETUPS[setup].get("delay_per_seed_s", 0.0) * seed
 
 
 def build_world(layout: str, setup: str, seed: int, project: Path) -> Path:
@@ -80,6 +91,8 @@ def build_world(layout: str, setup: str, seed: int, project: Path) -> Path:
     run_id = run_id_for(layout, setup, seed)
     spec = SETUPS[setup]
     overrides = [f"RUN_ID={run_id}", f"SETUP={setup}", f"SEED={seed}", f"LAYOUT={layout}", *spec["overrides"]]
+    if "delay_per_seed_s" in spec:
+        overrides.append(f"ROBOT_2_START_DELAY_S={start_delay_s(setup, seed)}")
     # The motion test runner already knows how to set the robots' controller and
     # arguments, the seed, and how to take robot 2 out.
     path = run_motion_tests.build_world(layout, "scout", overrides, seed, run_id, project, spec["solo"])
