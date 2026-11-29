@@ -1,8 +1,8 @@
 """Webots side of the motion test controllers: devices in, wheel speeds out.
 
 Purpose: reads the e-puck's IR sensors, floor sensors, compass and wheel encoders,
-hands them to wallfollow.WallFollower and sets the wheel motors. All decisions are
-in wallfollow.py; this file only moves numbers between Webots and that logic.
+hands them to motion.WallFollower (controllers/scout/motion.py) and sets the wheel
+motors. All decisions are in motion.py; this file only moves numbers between Webots and that logic.
 
 Devices used (SPEC section 5): ps0-ps7, gs0-gs2, compass, left/right wheel motor and
 wheel sensor. The true position is never read.
@@ -13,11 +13,18 @@ for this run only, for example MODE=bang_bang or CRUISE_SPEED_M_S=0.06. This is 
 the test runs vary the settings without editing config.py.
 """
 
+import sys
+from pathlib import Path
 from types import ModuleType
 
 from controller import Compass, DistanceSensor, Motor, PositionSensor, Robot  # pyright: ignore[reportMissingImports]
 from controller.device import Device  # pyright: ignore[reportMissingImports]
-from wallfollow import (  # pyright: ignore[reportMissingImports]
+
+# The wall follower lives in the scout controller's folder. Appended, not inserted, so
+# that the test controller's own config.py is found before the scout's config.py.
+sys.path.append(str(Path(__file__).resolve().parent.parent / "scout"))
+
+from motion import (  # pyright: ignore[reportMissingImports]
     WHEEL_RADIUS_M,
     Sensors,
     WallFollower,

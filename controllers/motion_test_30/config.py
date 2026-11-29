@@ -3,7 +3,7 @@
 Plan: in 30 cm corridors a centred robot sees no wall (IR reaches only about 3 cm),
 so the robot hugs the RIGHT wall at a gap of about 2 cm, where the right IR sensor
 (ps2) reads about 126. Everything else (openings, corners, dead ends, hazards) is
-handled by the rules in controllers/motion_common/wallfollow.py.
+handled by the rules in controllers/scout/motion.py.
 
 Units: metres, seconds, radians; IR and floor values are raw e-puck readings.
 This module uses no devices and imports nothing from Webots.
@@ -34,6 +34,8 @@ FRONT_ALIGNED_TOLERANCE_RAD = 0.35  # about 20 degrees; a larger heading error m
 RIGHT_WAS_SEEN_IR = 80.0  # an opening needs the earlier readings at least this high (a wall in reach) ...
 RIGHT_LOST_IR = 75.0  # ... and the latest ones below this (about the "nothing" level of 67 plus noise)
 HAZARD_GS_BELOW = 480.0  # floor about 770, hazard 300-405, and a dip to about 540 when the robot accelerates hard (580 gave false hazards above 0.08 m/s)
+HAZARD_CONFIRM_STEPS = 3  # low readings in a row before it counts as a hazard (filters single dips)
+TURNAROUND_MAX_DRIVE_M = 0.25  # two front-blocked left turns closer than this = dead-end turnaround
 SETTLE_DISTANCE_M = 0.02  # after a manoeuvre, no new opening is accepted before this distance
 
 # --- manoeuvres -------------------------------------------------------------

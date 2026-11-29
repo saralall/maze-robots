@@ -26,13 +26,13 @@ import math
 import sys
 from pathlib import Path
 
-import motion  # pyright: ignore[reportMissingImports]  # Member B, not merged yet
 import sensing  # pyright: ignore[reportMissingImports]  # Member B, not merged yet
 from controller import LED, Camera, Emitter, Receiver, Robot
 from controller.device import Device
 
 import comms
 import config
+import motion  # pyright: ignore[reportMissingImports]  # Member B, not merged yet
 import vision
 from datatypes import Pose
 from logger import StepLogger
