@@ -32,7 +32,9 @@ Metrics (per run):
                          wall following is (T4, P vs bang-bang).
     robot2_delay_s       how late robot 2 started (T7; 0 in the other setups).
     wait_partner_s       longest time a robot stood in WAIT_PARTNER at the other
-                         entrance (T3, T6, T7); blank if no robot waited.
+                         entrance (T3, T6, T7, T8); blank if no robot waited.
+    robot2_fail_s        when robot 2 broke down (T8; 0 in the other setups). Then
+                         only robot 1 must reach DONE, and time_s is its finish.
 
 True positions are used here only, for judging; the robots never see them.
 Devices used: none. Pure Python.
@@ -72,7 +74,7 @@ SUMMARY_COLUMNS = (
     "collisions", "hazard_entries", "mean_pose_error_m",
     "seed", "n_robots", "n_survivors", "time_all_survivors_s", "time_full_coverage_s", "coverage_pct",
     "survivor_pos_error_m", "max_pose_error_m", "final_pose_error_m", "min_clearance_cm",
-    "gap_mean_cm", "gap_std_cm", "robot2_delay_s", "wait_partner_s",
+    "gap_mean_cm", "gap_std_cm", "robot2_delay_s", "wait_partner_s", "robot2_fail_s",
 )
 
 Pose = tuple[float, float, float, float]  # t_s, x_m, y_m, heading_rad
@@ -241,8 +243,9 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         if row["source"] == "own"
     ]
 
-    # Mission time: the last robot to finish.
-    done = [done_time(scout[r]) for r in robot_ids]
+    # Mission time: the last robot to finish. After a breakdown (T8) robot 2 never
+    # finishes, so only robot 1 counts.
+    done = [done_time(scout[r]) for r in robot_ids if r in run_experiments.finishers(setup)]
     time_s = max(done) if all(d is not None for d in done) else None  # pyright: ignore[reportArgumentType]
 
     # Survivors.
@@ -309,6 +312,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "gap_std_cm": rounded(statistics.pstdev(gaps) * 100 if gaps else None, 3),
         "robot2_delay_s": run_experiments.start_delay_s(setup, int(seed)),
         "wait_partner_s": rounded(max(waits) if waits else None, 2),
+        "robot2_fail_s": run_experiments.robot2_fail_s(setup),
     }
 
 

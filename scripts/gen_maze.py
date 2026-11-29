@@ -140,6 +140,8 @@ EAST, WEST = 0, 2
 # Webots DEF names. The supervisor_logger controller finds the robots by these names.
 ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
 SUPERVISOR_CONTROLLER = "supervisor_logger"
+# Radio channel of the scouts (scout config RADIO_CHANNEL); the supervisor listens on it too.
+RADIO_CHANNEL = 1
 # Both robots run the scout by default, so a maze world works as soon as it is opened.
 ROBOT_CONTROLLER = "scout"
 
@@ -775,7 +777,12 @@ def build_world(layout: Layout, robot_controller: str = ROBOT_CONTROLLER) -> str
     for name, (r, c, direction) in zip(ROBOT_DEF_NAMES, starts, strict=False):
         parts.append(_epuck_node(layout, name, r, c, heading_rad(direction), robot_controller))
     # The Supervisor is a robot without a body that can read every true position.
-    parts.append(f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n}}\n')
+    # Its receiver hears the scouts' radio (channel 1) for the demo overlay; each
+    # receiver gets its own copy of a packet, so the robots lose nothing.
+    parts.append(
+        f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n'
+        f'  children [\n    Receiver {{\n      channel {RADIO_CHANNEL}\n    }}\n  ]\n}}\n'
+    )
     return "\n".join(parts)
 
 

@@ -113,7 +113,9 @@ def test_single_robot_world_has_devices_and_supervisor() -> None:
     assert world.count("E-puckGroundSensors {") == 1
     assert 'name "compass"' in world
     # Emitter and receiver are built into the E-puck PROTO; adding them again would duplicate names.
-    assert "Emitter {" not in world and "Receiver {" not in world
+    # The only Receiver is the supervisor's (demo overlay), so it comes after the robot.
+    assert "Emitter {" not in world and world.count("Receiver {") == 1
+    assert world.index("Receiver {") > world.index('controller "supervisor_logger"')
     assert 'controller "supervisor_logger"' in world
     assert "supervisor TRUE" in world
 

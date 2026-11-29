@@ -66,7 +66,11 @@ def test_run_id_from_first_argument() -> None:
     assert log_rows.run_id_from_args(["supervisor_logger.py", "maze_b-T2-03"]) == "maze_b-T2-03"
 
 
-@pytest.mark.parametrize("argv", [["supervisor_logger.py"], ["supervisor_logger.py", ""], ["supervisor_logger.py", "  "]])
+@pytest.mark.parametrize(
+    "argv",
+    [["supervisor_logger.py"], ["supervisor_logger.py", ""], ["supervisor_logger.py", "  "],
+     ["supervisor_logger.py", "VISUALS=0"]],
+)
 def test_run_id_falls_back_to_dev(argv: list[str]) -> None:
-    """Without a usable argument (run from the Webots window) the run id is "dev"."""
+    """Without a usable argument (run from the Webots window, or only overrides) the run id is "dev"."""
     assert log_rows.run_id_from_args(argv) == "dev"

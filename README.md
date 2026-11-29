@@ -334,15 +334,21 @@ Or in Webots: **File → Open World…** → pick a file in `worlds/`.
 
 Settings can be changed for one run with extra `controllerArgs` entries of the form `NAME=VALUE`, for example `RADIO_ENABLED=0` or `MODE=bang_bang` (names from `controllers/scout/config.py`).
 
+### Demo (what the window shows)
+
+- **Visuals are on by default.** The supervisor draws a trail behind each robot (robot 1 dark blue, robot 2 purple), shows an overlay at the top left (time, each robot's state from its radio status, survivors reported, coverage and the last 3 radio events) and puts a green ball above each survivor once it is reported by radio. The robots never see any of it: the trails and balls are hidden from their cameras and have no physics. Off: add `"VISUALS=0"` to the supervisor's `controllerArgs` (names from `controllers/supervisor_logger/visuals_config.py`). Nothing appears in the robots' own logs.
+- **Partner failure (T8) in the window:** add `"ROBOT_2_FAIL_AT_S=40"` as a second `controllerArgs` entry of `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
+- **The robot's camera view:** *Overlays → Camera Devices → camera* (per robot) shows what the survivor detection sees.
+
 ### Experiments (headless)
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # T1-T7 on all mazes, about 25 min
+uv run python scripts/run_experiments.py --seeds 5   # T1-T8 on all mazes, about 30 min
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 ```
 
-The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor). Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
+The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8 only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on. Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
 
 ---
 

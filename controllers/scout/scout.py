@@ -18,7 +18,7 @@ position is never read: the robot only knows its odometry estimate.
 Usage: set the robot's controller to "scout". The worlds made by
 scripts/gen_maze.py pass the robot id ("1" or "2") as the first controllerArgs
 entry. Further entries of the form NAME=VALUE override config.py for one run, for
-example RUN_ID=maze_b-T3-02 SETUP=T3 SEED=2 RADIO_ENABLED=1 (the batch runner
+example RUN_ID=maze_b-T3-02 SETUP=T3 SEED=2 RADIO_ENABLED=1 or ROBOT_2_FAIL_AT_S=40 (the batch runner
 scripts/run_experiments.py sets them). The start pose is looked up in
 config.START_POSES by the layout name (config.LAYOUT, or the world file name).
 
@@ -124,6 +124,7 @@ class Scout:
         self.follower = WallFollower(config)
         self.state = State.EXPLORE
         self.start_delay_s = config.ROBOT_2_START_DELAY_S if robot_id == 2 else 0.0
+        self.fail_at_s = config.ROBOT_2_FAIL_AT_S if robot_id == 2 else 0.0
         self.state_since_s = 0.0
         self.half_done = False  # reached the other entrance
         self.partner_half_done = False  # the partner said so by radio
@@ -206,6 +207,14 @@ class Scout:
         """Run one control step: sense, decide, act, log."""
         t_s = self.robot.getTime()
         pose = self.odometry.update(*self.sensors.encoders_rad(), self.sensors.heading_rad())
+        if 0.0 < self.fail_at_s <= t_s:
+            # Simulated breakdown (T8): stand still, decide and send nothing, but keep
+            # logging so the analysis still has this robot's rows.
+            self.set_wheels(0.0, 0.0)
+            if self.step_count % config.LOG_EVERY_N_STEPS == 0:
+                self.write_log_row(t_s, pose)
+            self.step_count += 1
+            return
         self.read_radio(t_s)
 
         # Arrival at an entrance: a new dead-end turnaround near that entrance (SPEC §6).
