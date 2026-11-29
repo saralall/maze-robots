@@ -59,3 +59,14 @@ def test_log_period_averages_one_period_with_32_ms_steps() -> None:
 def test_next_log_time_skips_missed_periods() -> None:
     """After a long gap the next target lies in the future, so no burst of catch-up rows."""
     assert log_rows.next_log_time(0.1, 0.55, 0.1) == pytest.approx(0.6)
+
+
+def test_run_id_from_first_argument() -> None:
+    """The batch runner's run id is taken from the first controller argument."""
+    assert log_rows.run_id_from_args(["supervisor_logger.py", "maze_b-T2-03"]) == "maze_b-T2-03"
+
+
+@pytest.mark.parametrize("argv", [["supervisor_logger.py"], ["supervisor_logger.py", ""], ["supervisor_logger.py", "  "]])
+def test_run_id_falls_back_to_dev(argv: list[str]) -> None:
+    """Without a usable argument (run from the Webots window) the run id is "dev"."""
+    assert log_rows.run_id_from_args(argv) == "dev"

@@ -17,6 +17,28 @@ import math
 # measuring the robots' heading error (SPEC section 11, T5).
 CSV_COLUMNS = ("run_id", "t", "robot", "true_x", "true_y", "true_heading")
 
+# Run id used when no id is passed, e.g. a run started from the Webots window
+# (SPEC section 8, "Run id").
+DEFAULT_RUN_ID = "dev"
+
+
+def run_id_from_args(argv: list[str]) -> str:
+    """Get the shared run id from the controller's command-line arguments.
+
+    The batch runner passes the same run id (e.g. "maze_b-T2-03") to the
+    supervisor and to both scouts as the first controller argument, so their
+    logs can be joined on run_id. Without an argument the id is "dev".
+
+    Args:
+        argv: The controller's sys.argv (program name first).
+
+    Returns:
+        The run id: the first argument if it is not empty, otherwise "dev".
+    """
+    if len(argv) > 1 and argv[1].strip():
+        return argv[1].strip()
+    return DEFAULT_RUN_ID
+
 
 def heading_from_matrix(orientation: list[float]) -> float:
     """Get the heading (rotation about the vertical z axis) from a Webots rotation matrix.
