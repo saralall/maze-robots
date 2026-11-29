@@ -1,6 +1,6 @@
 # Maze Robots
 
-Two e-puck robots search a custom maze (a damaged building) for survivors, avoid hazards, and return to the exit. Simulated in **Webots R2025a**, programmed in **Python**, environment managed with **uv**.
+Two e-puck robots enter a custom maze (a damaged building) through two entrances, search it for survivors (red cylinders, camera), avoid hazards (dark floor, floor sensors), share what they find by radio, and finish at the other robot's entrance. Both follow the right wall. Simulated in **Webots R2025a**, programmed in **Python**, environment managed with **uv**.
 
 > **Platform:** Linux (any distribution). Commands assume `bash`.
 > Using zsh? Replace `~/.bashrc` with `~/.zshrc` everywhere.
@@ -74,10 +74,13 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
     - [Open a world](#open-a-world)
     - [Create a new world](#create-a-new-world)
     - [Rules for world files](#rules-for-world-files)
-  - [8. Project structure](#8-project-structure)
+  - [8. Run the scouts](#8-run-the-scouts)
+    - [In the Webots window](#in-the-webots-window)
+    - [Experiments (headless)](#experiments-headless)
+  - [9. Project structure](#9-project-structure)
     - [Git-ignored (local only)](#git-ignored-local-only)
-  - [9. Daily workflow](#9-daily-workflow)
-  - [10. Troubleshooting](#10-troubleshooting)
+  - [10. Daily workflow](#10-daily-workflow)
+  - [11. Troubleshooting](#11-troubleshooting)
 
 ---
 
@@ -145,7 +148,7 @@ uv --version
 | Remove a package | `uv remove <package>` |
 | Run tests | `uv run pytest` |
 | Lint | `uv run ruff check .` |
-| Type check | `uv run basedpyright controllers/` |
+| Type check | `uv run basedpyright` |
 
 ### Rules
 
@@ -315,19 +318,57 @@ Or in Webots: **File → Open World…** → pick a file in `worlds/`.
 
 ---
 
-## 8. Project structure
+## 8. Run the scouts
+
+### In the Webots window
+
+1. `webots worlds/maze_a.wbt` (or `maze_b`, `maze_c`) from the project root.
+2. In the scene tree select **ROBOT_1** → `controller` → **Select…** → `scout`. Do the same for **ROBOT_2**. Leave `controllerArgs` as they are (`"1"` / `"2"`, the robot id).
+3. Press **Run** (▶). Expected behaviour:
+   - Each robot follows the right wall from its own entrance.
+   - The green body LED lights at each survivor.
+   - It turns around in front of each dark hazard tile.
+   - The first robot to reach the other entrance waits there, and both stop when the second one arrives.
+4. The console prints each robot's state changes. The window runs in real time, so it takes about 1.5 min (maze_a) to 2 min (maze_c) until both stop. Logs go to `results/scout_dev_r1.csv` and `_r2.csv` (overwritten each run); the supervisor appends to `results/true_<world>.csv` with run id `dev`.
+5. **Close without saving** (*File → Revert World* or quit → *Don't save*): world files are only made by `scripts/gen_maze.py`.
+
+Settings can be changed for one run with extra `controllerArgs` entries of the form `NAME=VALUE`, for example `RADIO_ENABLED=0` or `MODE=bang_bang` (names from `controllers/scout/config.py`).
+
+### Experiments (headless)
+
+```bash
+uv run python scripts/run_experiments.py --seeds 5   # T1-T4 on all mazes, about 15 min
+uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
+uv run python analysis/plots.py                      # results/charts/*.png
+```
+
+The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor). Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
+
+---
+
+## 9. Project structure
 
 ```text
 .
+├── analysis/             # Judging runs from the logs: metrics, summary CSVs, charts
 ├── controllers/          # Robot programs, one folder per controller
+│   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
+│   ├── supervisor_logger/ #  Logs the true robot poses (for analysis only)
+│   ├── motion_common/    #   Webots side of the motion test controllers
+│   ├── motion_test_30/ motion_test_12/  # Wall-following test controllers
 │   └── check_python/     #   Setup check: Python path + numpy status
 ├── libraries/            # Webots project folder (shared libraries; unused for now)
 ├── plugins/              # Webots project folder (physics, remote control, robot windows)
 ├── protos/               # Custom Webots objects (PROTO files)
+├── docs/                 # Experiment write-up, images
+├── results/              # Summary CSVs and charts (raw per-run logs are git-ignored)
 ├── scripts/
-│   └── check_env.py      # Smoke-tests every Python package
-├── worlds/               # Webots world files (.wbt)
-│   └── maze_test.wbt
+│   ├── check_env.py      # Smoke-tests every Python package
+│   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
+│   ├── run_motion_tests.py  # Headless wall-following tests
+│   └── run_experiments.py   # Headless scout experiments (T1-T4)
+├── tests/                # pytest tests of the pure-logic modules
+├── worlds/               # Webots world files (.wbt), generated; layouts/ has the drawings
 ├── pyproject.toml        # Python version + package list
 ├── uv.lock               # Exact locked versions (commit it!)
 └── README.md
@@ -350,7 +391,7 @@ worlds/.*.jpg
 
 ---
 
-## 9. Daily workflow
+## 10. Daily workflow
 
 ```bash
 git pull
@@ -361,7 +402,7 @@ git switch -c feat/<short-name>    # one branch per task
 
 uv run pytest
 uv run ruff check .
-uv run basedpyright controllers/
+uv run basedpyright
 git add -A && git commit -m "feat: short description"
 git push -u origin feat/<short-name>
 ```
@@ -372,7 +413,7 @@ git push -u origin feat/<short-name>
 
 ---
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
