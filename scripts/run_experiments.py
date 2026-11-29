@@ -28,6 +28,9 @@ prints "FAIL (allowed)" and it does not change the exit code:
     W095, W125  right-wall setpoint RIGHT_TARGET_IR 95 / 125 (T3 is 110)
     G05, G20    P gain x0.5 / x2 (T3 is x1)
     N1..N4      extra sensor noise, growing levels (NOISE_LEVELS; T3 is level 0)
+    SV          survivors moved sideways in their dead ends, at random per seed
+    SO          robots start shifted (up to 3 cm) and turned (up to 0.1 rad) per seed
+SV and SO are done by the supervisor at t = 0 (supervisor_overrides).
 Settings equal to T3 (V08, W110, G10, N0) are not run again: T3 is the reference.
 Setup names have no "-", because the run id is split on it.
 
@@ -99,6 +102,10 @@ for _target in (95, 125):
 for _name, _factor in (("G05", 0.5), ("G20", 2.0)):
     SETUPS[_name] = {
         "solo": False, "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"], "exploratory": True}
+SETUPS["SV"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True,
+                "supervisor_overrides": ["VARY_SURVIVORS=1"]}
+SETUPS["SO"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True,
+                "supervisor_overrides": ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"]}
 for _level, _noise in NOISE_LEVELS.items():
     SETUPS[f"N{_level}"] = {
         "solo": False, "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
@@ -184,7 +191,9 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
         raise ValueError(f"{layout} has no supervisor_logger")
     # The supervisor takes the run id from its first controller argument. Nobody watches
     # a headless run, so its demo visuals are switched off unless asked for.
-    args = f'"{run_id}"\n    "VISUALS={int(visuals)}"'
+    # The seed picks the supervisor's scenario variation (SV, SO); unused otherwise.
+    supervisor_args = [run_id, f"VISUALS={int(visuals)}", f"SEED={seed}", *spec.get("supervisor_overrides", [])]
+    args = "\n    ".join(f'"{a}"' for a in supervisor_args)
     text = text.replace(SUPERVISOR_LINE, f"{SUPERVISOR_LINE}\n  controllerArgs [\n    {args}\n  ]", 1)
     path.write_text(text, encoding="utf-8")
     return path

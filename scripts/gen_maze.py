@@ -449,7 +449,9 @@ def _wall_node(layout: Layout, index: int, run: tuple[int, int, int]) -> str:
 """
 
 
-def survivor_position_m(layout: Layout, row: int, col: int) -> tuple[float, float]:
+def survivor_position_m(
+    layout: Layout, row: int, col: int, lane_offset_m: float = SURVIVOR_LANE_OFFSET_M
+) -> tuple[float, float]:
     """Where the survivor cylinder of a cell stands.
 
     In a dead end (a cell with one open neighbour) the cylinder stands against the
@@ -461,6 +463,9 @@ def survivor_position_m(layout: Layout, row: int, col: int) -> tuple[float, floa
         layout: The maze, used for coordinates.
         row: Cell row.
         col: Cell column.
+        lane_offset_m: Distance of the cylinder's centre from the right wall in a dead
+            end. The default is the hugging lane; the supervisor's scenario variation
+            (experiment SV) uses other values.
 
     Returns:
         (x_m, y_m) of the cylinder's centre in metres.
@@ -475,7 +480,7 @@ def survivor_position_m(layout: Layout, row: int, col: int) -> tuple[float, floa
     right_x, right_y = ahead_y, -ahead_x  # a quarter turn clockwise
     half_m = layout.cell_size_m / 2
     forward_m = half_m - SURVIVOR_RADIUS_M  # touching the end wall
-    sideways_m = half_m - SURVIVOR_LANE_OFFSET_M
+    sideways_m = half_m - lane_offset_m
     return x_m + ahead_x * forward_m + right_x * sideways_m, y_m + ahead_y * forward_m + right_y * sideways_m
 
 

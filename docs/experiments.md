@@ -218,8 +218,9 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
   average of the IR readings, 3-reading hazard confirmation, compass-based turns).
 - So the variation between runs comes from the mazes and the setups, not from chance.
 - A limitation to state in the report: survivor positions and start poses were not
-  varied. T6 and T7 add variation of a different kind (a failed partner and a late
-  start); in T7 the five runs differ on purpose, one start delay each.
+  varied in T1–T8. T6 and T7 add variation of a different kind (a failed partner and a
+  late start); in T7 the five runs differ on purpose, one start delay each. The
+  experiments SV and SO vary the survivor placement and the start pose (below).
 
 ## Experiments
 
@@ -295,6 +296,41 @@ noise (2–20 %). Charts: `noise_success.png`, `noise_final_error.png`,
   time the robot drives back towards the start, e.g. out of a dead end. At level 3 the line is steeper, because
   the systematic errors (wheel scale, compass bias) are larger.
 
+### Survivor placement and start pose (SV, SO)
+
+The seeds alone change only the sensor noise, so for these two setups the supervisor
+changes the scenario once at t = 0, at random from the seed (5 seeds per maze):
+
+- **SV:** every survivor moves sideways inside its dead end, to 4.5–15 cm from the
+  right wall (4.5 cm is the hugging lane where the generator puts it, 15 cm is the
+  corridor centre). Every dead end already holds a survivor, so survivors can't move to
+  other dead ends. The true positions go to `results/survivors_true_<run_id>.csv`.
+- **SO:** each robot starts shifted by up to 3 cm in x and y and turned by up to
+  0.1 rad (6°). The robots still assume their nominal start pose.
+
+| Setup | Success | Survivors found | Notes |
+|---|---|---|---|
+| SO | 15/15 | all | mission time as T3 (±0.2 s) |
+| SV | 3/15 | 1–5 of 3–5 | 12 runs time out or miss survivors; 2 collisions |
+
+- **A start offset costs nothing:** the follower finds the wall anyway. The odometry
+  starts with exactly the offset (checked: 3.18 cm offset, 3.18 cm error at the first
+  log row) and ends at 4.5–5.1 cm, as in T3. The arrival radius of 30 cm covers it easily.
+- **Survivors away from the wall break the design:** the detection only works when the
+  survivor stands in the robot's lane, so the robot drives straight at it and its front
+  IR stops it about 2 cm away (SPEC §4). Further out, two things go wrong:
+  - the robot passes it at more than 15 cm or outside the camera's view, and it is
+    never reported;
+  - a cylinder near the corridor centre is a free-standing obstacle, which the
+    right-hand rule doesn't expect. In maze_a seed 1 robot 2 turns back at the cylinder
+    in a dead end and then shuttles between that dead end and a hazard; it never gets
+    closer than 0.9 m to entrance A. Robot 1 waits 30 s at B, drives on and also fails
+    to finish before 300 s.
+- **For the report:** the high success rate of T1–T8 depends on survivors lying against
+  a wall in the hugging lane. Real victims would not, so this is the main limitation.
+  Fixes would be a wider camera search (turn towards a red blob) and treating a red
+  obstacle as "survivor", not "wall".
+
 ### Rescue map (analysis only)
 
 `analysis/rescue_map.py` turns the survivor reports into what rescuers would need:
@@ -327,4 +363,5 @@ uv run python analysis/rescue_map.py                 # results/charts/rescue_map
 uv run python scripts/run_experiments.py --setups N1 N2 N3 N4 --seeds 5
 uv run python scripts/run_experiments.py --setups V06 V10 V12 V14 V16 --seeds 2
 uv run python scripts/run_experiments.py --setups W095 W125 G05 G20 --layouts maze_a maze_c --seeds 2
+uv run python scripts/run_experiments.py --setups SV SO --seeds 5
 ```
