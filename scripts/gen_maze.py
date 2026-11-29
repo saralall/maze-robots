@@ -18,18 +18,25 @@ the width can be changed with --cell-size, see Usage):
 
     #  wall
     .  empty corridor floor
-    S  start / exit cell of robot 1; the e-puck starts here, facing east (+x)
-    2  optional start cell of robot 2, a separate cell away from S (the two start
-       cells must not touch); also facing east
-    <  like 2, but robot 2 faces west (-x). Only for dev worlds in which two
-       robots meet head-on (worlds/layouts/dev/passing_30.txt); a layout may have
-       either a 2 or a <, not both
+    S  entrance A: start / exit cell of robot 1; the e-puck starts here, facing
+       east (+x)
+    2  optional entrance B: start cell of robot 2, facing east
+    <  like 2, but robot 2 faces west (-x); a layout may have either a 2 or a <,
+       not both
     R  survivor (red cylinder, found by the camera)
     H  hazard (black floor patch, found by the floor sensors)
 
+Final mazes (SPEC section 4): every robot follows the right wall, so the start
+cells are dead ends (alcoves) and each robot starts facing the closed end. Its
+first moves are the same two left turns as at any dead end, after which it hugs
+the right wall on the way out. A survivor in a dead end stands in the hugging
+lane against the end wall (see survivor_position_m), so the front IR stops the
+robot right in front of it. right_hand_round_trip() simulates the right-hand rule
+on the grid; main() prints the round trip and the A -> B share.
+
 Usage:
-    uv run python scripts/gen_maze.py worlds/layouts/test_corridor.txt worlds/test_corridor.wbt
-    uv run python scripts/gen_maze.py worlds/layouts/dev/corners.txt worlds/dev/corners_30.wbt --cell-size 0.30
+    uv run python scripts/gen_maze.py worlds/layouts/maze_a.txt worlds/maze_a.wbt
+    uv run python scripts/gen_maze.py worlds/layouts/dev/corridor_12.txt worlds/dev_corridor_12.wbt --cell-size 0.125
 """
 
 import argparse
@@ -39,13 +46,26 @@ from dataclasses import dataclass
 from pathlib import Path
 
 # --- Tunable numbers (SI units: metres) -------------------------------------
-# SPEC section 4: corridors are about 25 cm wide, so one cell is 25 cm.
-CELL_SIZE_M = 0.25
+# SPEC section 4: corridors are 30 cm wide (wall hugging plan), so one cell is 30 cm.
+CELL_SIZE_M = 0.30
 # High enough for the e-puck's IR sensors to see the wall (README section 7).
 WALL_HEIGHT_M = 0.1
 # Survivor: a red cylinder, thin enough to leave room to pass in a corridor.
 SURVIVOR_RADIUS_M = 0.03
 SURVIVOR_HEIGHT_M = 0.1
+# A survivor in a dead end stands this far from the right wall (as the robot drives
+# in), measured to its centre. A robot hugging the right wall has its centre about
+# 2.4 cm (gap) + 3.7 cm (body radius) from the wall, so the cylinder is in its lane
+# and the front IR stops the robot about 2 cm in front of it, with the cylinder
+# about 6 degrees off the camera axis. In the cell centre (15 cm from the wall) the
+# hugging robot would pass about 9 cm beside it and never have it within 15 cm
+# inside the camera's +-24 degree view. The 1.5 cm gap left between the cylinder and
+# the wall is far too narrow for the 7.4 cm robot to get into.
+# Tested in Webots with motion_test_30: at 4.5 cm the robot turns back with the same
+# two left turns as at an empty dead end. At 6 and 7.5 cm the side IR saw the
+# cylinder after the first left turn and the robot drove one extra right/left turn
+# around it (no contact, but about 6 s slower).
+SURVIVOR_LANE_OFFSET_M = 0.045
 # Hazard: a very thin black tile. It needs a bounding object so that the
 # floor sensors can "see" it, but it must be low enough not to block wheels.
 HAZARD_THICKNESS_M = 0.001
@@ -81,7 +101,7 @@ WALL_COLOR = (0.85, 0.82, 0.76)  # light warm plaster
 # object, so the floor sensors' rays pass through it and still see the floor.
 EXIT_TILE_COLOR = (0.7, 0.9, 0.7)
 EXIT_TILE_HEIGHT_M = 0.0005  # just above the floor, so it does not flicker with it
-# "EXIT" sign standing on the wall just south of the start cell. It is above the
+# "EXIT" sign standing on the wall just south of each start cell (one per entrance). It is above the
 # IR sensors' reach (they look sideways at about 2 cm height) and has no bounding
 # object, so the robots cannot detect it or bump into it.
 SIGN_WIDTH_M = 0.3
@@ -111,6 +131,11 @@ SECOND_START_WEST_CHAR = "<"
 VALID_CHARS = {
     WALL_CHAR, FLOOR_CHAR, START_CHAR, SECOND_START_CHAR, SECOND_START_WEST_CHAR, SURVIVOR_CHAR, HAZARD_CHAR,
 }
+
+# Grid directions as (row step, column step); row 0 is north. Listed counter-clockwise
+# (east, north, west, south), so index + 1 is a left turn and index - 1 a right turn.
+DIRECTIONS = ((0, 1), (-1, 0), (0, -1), (1, 0))
+EAST, WEST = 0, 2
 
 # Webots DEF names. The supervisor_logger controller finds the robots by these names.
 ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
@@ -253,6 +278,104 @@ def cells_with(layout: Layout, char: str) -> list[tuple[int, int]]:
     ]
 
 
+def start_cells(layout: Layout) -> list[tuple[int, int, int]]:
+    """Find the robots' start cells and the direction each robot faces.
+
+    Args:
+        layout: The maze.
+
+    Returns:
+        (row, col, direction) for robot 1 (``S``) and, if there is one, robot 2
+        (``2`` or ``<``). direction is an index into DIRECTIONS (EAST or WEST).
+    """
+    cells = [(r, c, EAST) for r, c in cells_with(layout, START_CHAR)]
+    cells += [(r, c, EAST) for r, c in cells_with(layout, SECOND_START_CHAR)]
+    cells += [(r, c, WEST) for r, c in cells_with(layout, SECOND_START_WEST_CHAR)]
+    return cells
+
+
+def heading_rad(direction: int) -> float:
+    """Convert a DIRECTIONS index to a heading (radians, counter-clockwise from east)."""
+    return direction * math.pi / 2
+
+
+def open_neighbours(layout: Layout, row: int, col: int, blocked: str = WALL_CHAR) -> list[int]:
+    """List the directions in which a cell has a neighbour that is not blocked.
+
+    Args:
+        layout: The maze.
+        row: Cell row.
+        col: Cell column.
+        blocked: Layout characters that count as closed (cells outside the drawing
+            are always closed).
+
+    Returns:
+        DIRECTIONS indices of the open neighbours.
+    """
+    found = []
+    for index, (d_row, d_col) in enumerate(DIRECTIONS):
+        r, c = row + d_row, col + d_col
+        if 0 <= r < layout.n_rows and 0 <= c < layout.n_cols and layout.rows[r][c] not in blocked:
+            found.append(index)
+    return found
+
+
+def right_hand_round_trip(layout: Layout) -> list[tuple[int, int]]:
+    """Simulate the right-hand rule on the grid, from robot 1's start until it is back.
+
+    This is what a robot that hugs the right wall does at cell level: in every cell
+    it takes the first open way out in the order right, straight, left, back. Hazards
+    count as walls, because the robot turns back at them. In a maze without loops
+    this drives every corridor exactly twice (once in each direction), which is a
+    depth-first traversal of the maze tree, and ends back in the start cell.
+
+    Args:
+        layout: The maze; it must have an ``S`` cell.
+
+    Returns:
+        The visited cells in order, starting and ending with the start cell. The
+        number of steps of the round trip is ``len(result) - 1``.
+
+    Raises:
+        ValueError: If the walk does not come back to the start (it cannot happen in a
+            finite maze, so this only guards against a programming error).
+    """
+    row, col, direction = start_cells(layout)[0]
+    path = [(row, col)]
+    max_steps = 4 * layout.n_rows * layout.n_cols
+    while len(path) == 1 or (row, col) != path[0]:
+        if len(path) > max_steps:
+            raise ValueError("the right-hand walk did not return to the start")
+        exits = open_neighbours(layout, row, col, blocked=WALL_CHAR + HAZARD_CHAR)
+        if not exits:
+            return path  # a start cell closed on all sides; nothing to drive
+        for turn in (-1, 0, 1, 2):  # right, straight, left, back
+            if (direction + turn) % 4 in exits:
+                direction = (direction + turn) % 4
+                break
+        row, col = row + DIRECTIONS[direction][0], col + DIRECTIONS[direction][1]
+        path.append((row, col))
+    return path
+
+
+def round_trip_split(layout: Layout) -> tuple[int, int]:
+    """Length of the round trip and of its first part, from entrance A to entrance B.
+
+    Args:
+        layout: The maze, with an ``S`` and a second start cell.
+
+    Returns:
+        (round-trip steps, steps from S until the walk first reaches robot 2's cell).
+        The second number is -1 if the walk never reaches it.
+    """
+    path = right_hand_round_trip(layout)
+    second = start_cells(layout)[1:]
+    if not second:
+        return len(path) - 1, -1
+    target = second[0][:2]
+    return len(path) - 1, path.index(target) if target in path else -1
+
+
 def _rgb(color: tuple[float, float, float]) -> str:
     """Format an RGB colour for a Webots file.
 
@@ -322,6 +445,36 @@ def _wall_node(layout: Layout, index: int, run: tuple[int, int, int]) -> str:
 """
 
 
+def survivor_position_m(layout: Layout, row: int, col: int) -> tuple[float, float]:
+    """Where the survivor cylinder of a cell stands.
+
+    In a dead end (a cell with one open neighbour) the cylinder stands against the
+    end wall, SURVIVOR_LANE_OFFSET_M from the wall that is on the robot's right as
+    it drives in: in the lane of a robot that hugs the right wall (see the constant).
+    Anywhere else it stands in the cell centre.
+
+    Args:
+        layout: The maze, used for coordinates.
+        row: Cell row.
+        col: Cell column.
+
+    Returns:
+        (x_m, y_m) of the cylinder's centre in metres.
+    """
+    x_m, y_m = cell_center_m(layout, row, col)
+    exits = open_neighbours(layout, row, col)
+    if len(exits) != 1:
+        return x_m, y_m
+    # Driving direction into the dead end, as a world vector (x east, y north).
+    d_row, d_col = DIRECTIONS[(exits[0] + 2) % 4]
+    ahead_x, ahead_y = d_col, -d_row
+    right_x, right_y = ahead_y, -ahead_x  # a quarter turn clockwise
+    half_m = layout.cell_size_m / 2
+    forward_m = half_m - SURVIVOR_RADIUS_M  # touching the end wall
+    sideways_m = half_m - SURVIVOR_LANE_OFFSET_M
+    return x_m + ahead_x * forward_m + right_x * sideways_m, y_m + ahead_y * forward_m + right_y * sideways_m
+
+
 def _survivor_node(layout: Layout, index: int, row: int, col: int) -> str:
     """Build the Webots text for one survivor (red cylinder).
 
@@ -332,9 +485,9 @@ def _survivor_node(layout: Layout, index: int, row: int, col: int) -> str:
         col: Cell column.
 
     Returns:
-        A Solid node with a red cylinder.
+        A Solid node with a red cylinder, placed by survivor_position_m().
     """
-    x_m, y_m = cell_center_m(layout, row, col)
+    x_m, y_m = survivor_position_m(layout, row, col)
     geometry = f"Cylinder {{\n        height {SURVIVOR_HEIGHT_M:.4f}\n        radius {SURVIVOR_RADIUS_M:.4f}\n      }}"
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {SURVIVOR_HEIGHT_M / 2:.4f}
@@ -408,9 +561,8 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
 def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
     """Build the pale green floor tile that marks one robot's start/exit cell.
 
-    Each start cell gets its own tile: the two start cells are a few cells
-    apart (so that neither robot blocks the other), and one tile around both
-    would also cover the walls and corridors between them.
+    Each start cell gets its own tile: the two entrances are far apart, and one
+    tile around both would also cover the walls and corridors between them.
 
     Args:
         layout: The maze, used for coordinates.
@@ -458,27 +610,27 @@ def _letter_strokes(letter: str) -> list[tuple[float, float, float, float, float
     return strokes[letter]
 
 
-def _exit_sign_node(layout: Layout, start_row: int, start_col: int, center_x_m: float) -> str:
-    """Build a green "EXIT" sign on top of the wall just south of the start cell.
+def _exit_sign_node(layout: Layout, index: int, start_row: int, start_col: int) -> str:
+    """Build a green "EXIT" sign on top of the wall just south of one start cell.
 
     Args:
         layout: The maze, used for coordinates.
-        start_row: Row of robot 1's start cell.
-        start_col: Column of robot 1's start cell.
-        center_x_m: World x of the sign centre in metres (middle of the start area).
+        index: Running number, used to give the sign a unique name.
+        start_row: Row of the start cell.
+        start_col: Column of the start cell.
 
     Returns:
         A Solid node without a bounding object, facing north into the maze, or an
         empty string if the cell south of the start cell is not a wall (the sign
         is only decoration, so a layout without a place for it is still valid).
-        Also empty if the cells are narrower than the default CELL_SIZE_M.
+        Also empty if the cells are narrower than the sign.
     """
     if start_row + 1 >= layout.n_rows or layout.rows[start_row + 1][start_col] != WALL_CHAR:
         return ""
-    if layout.cell_size_m < CELL_SIZE_M:
-        # The sign is SIGN_WIDTH_M wide: much wider than a narrow maze's walls.
+    if layout.cell_size_m < SIGN_WIDTH_M:
+        # The sign would stick out over the corridors next to the wall.
         return ""
-    _, y_m = cell_center_m(layout, start_row + 1, start_col)
+    center_x_m, y_m = cell_center_m(layout, start_row + 1, start_col)
     letters = "EXIT"
     widths = [LETTER_STROKE_M if letter == "I" else LETTER_WIDTH_M for letter in letters]
     letter_x_m = -(sum(widths) + LETTER_GAP_M * (len(letters) - 1)) / 2
@@ -502,7 +654,7 @@ def _exit_sign_node(layout: Layout, start_row: int, start_col: int, center_x_m: 
   children [
     {body}
   ]
-  name "exit_sign"
+  name "exit_sign_{index}"
 }}
 """
 
@@ -612,15 +764,11 @@ def build_world(layout: Layout) -> str:
     parts += [_wall_node(layout, i, run) for i, run in enumerate(wall_runs(layout))]
     parts += [_survivor_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, SURVIVOR_CHAR))]
     parts += [_hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
-    west_cells = cells_with(layout, SECOND_START_WEST_CHAR)
-    start_cells = cells_with(layout, START_CHAR) + cells_with(layout, SECOND_START_CHAR) + west_cells
-    parts += [_exit_tile_node(layout, i, r, c) for i, (r, c) in enumerate(start_cells)]
-    start_x_m = sum(cell_center_m(layout, r, c)[0] for r, c in start_cells) / len(start_cells)
-    sign = _exit_sign_node(layout, *start_cells[0], start_x_m)
-    if sign:
-        parts.append(sign)
-    for name, (r, c) in zip(ROBOT_DEF_NAMES, start_cells, strict=False):
-        parts.append(_epuck_node(layout, name, r, c, math.pi if (r, c) in west_cells else 0.0))
+    starts = start_cells(layout)
+    parts += [_exit_tile_node(layout, i, r, c) for i, (r, c, _) in enumerate(starts)]
+    parts += [sign for i, (r, c, _) in enumerate(starts) if (sign := _exit_sign_node(layout, i, r, c))]
+    for name, (r, c, direction) in zip(ROBOT_DEF_NAMES, starts, strict=False):
+        parts.append(_epuck_node(layout, name, r, c, heading_rad(direction)))
     # The Supervisor is a robot without a body that can read every true position.
     parts.append(f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n}}\n')
     return "\n".join(parts)
@@ -647,6 +795,9 @@ def main(argv: list[str]) -> int:
     layout = parse_layout(Path(args.layout).read_text(encoding="utf-8"), args.cell_size)
     Path(args.world).write_text(build_world(layout), encoding="utf-8")
     print(f"wrote {args.world} ({layout.n_cols}x{layout.n_rows} cells of {layout.cell_size_m * 100:g} cm)")
+    steps, to_b = round_trip_split(layout)
+    if to_b > 0:
+        print(f"right-hand round trip {steps} cell steps; A->B {to_b} ({100 * to_b / steps:.0f}%), B->A {steps - to_b}")
     return 0
 
 

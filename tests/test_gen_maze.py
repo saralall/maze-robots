@@ -70,7 +70,7 @@ def test_cell_center_is_symmetric_around_origin() -> None:
 
 
 def test_cell_center_spacing_is_one_cell() -> None:
-    """Neighbouring cells are exactly one cell size (25 cm) apart."""
+    """Neighbouring cells are exactly one cell size (30 cm by default) apart."""
     layout = gen_maze.parse_layout(SMALL)
     x0, _ = gen_maze.cell_center_m(layout, 1, 1)
     x1, _ = gen_maze.cell_center_m(layout, 1, 2)
@@ -87,7 +87,7 @@ def test_build_world_contains_expected_nodes() -> None:
     assert "rotation 1 0 0" not in world
     assert world.count('name "hazard_') == 1
     assert 'name "wall_0"' in world
-    assert "floorSize 1.2500 1.0000" in world
+    assert "floorSize 1.5000 1.2000" in world  # 5 x 4 cells of 30 cm
 
 
 def test_start_cell_position_in_world() -> None:
@@ -158,7 +158,7 @@ def test_hazard_is_drivable_but_detectable() -> None:
 def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
     """The decorations must have no bounding object, so no sensor can detect them."""
     world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
-    for name in ("exit_tile_0", "exit_tile_1", "exit_sign"):
+    for name in ("exit_tile_0", "exit_tile_1", "exit_sign_0"):
         node = world.split(f'name "{name}"')[0].rsplit("Solid {", 1)[1]
         assert "boundingObject" not in node
     # One tile per start cell, each exactly one cell in size.
@@ -169,7 +169,7 @@ def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
 def test_exit_sign_is_left_out_without_a_wall_south_of_start() -> None:
     """Without a wall south of S there is no sign, but the exit tile is still there."""
     world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
-    assert 'name "exit_sign"' not in world
+    assert 'name "exit_sign_' not in world
     assert 'name "exit_tile_0"' in world
 
 
@@ -202,9 +202,9 @@ def test_west_facing_robot_is_rotated_by_pi() -> None:
     assert f"rotation 0 0 1 {math.pi:.4f}" in robot_2
 
 
-def test_default_cell_size_is_unchanged() -> None:
-    """Without a cell size the layout uses CELL_SIZE_M, so the final mazes are not affected."""
-    assert gen_maze.parse_layout(SMALL).cell_size_m == gen_maze.CELL_SIZE_M
+def test_default_cell_size_is_30_cm() -> None:
+    """Without a cell size the layout uses CELL_SIZE_M, the 30 cm corridors of the final mazes."""
+    assert gen_maze.parse_layout(SMALL).cell_size_m == gen_maze.CELL_SIZE_M == pytest.approx(0.30)
 
 
 def test_cell_size_sets_corridor_width_and_arena() -> None:
@@ -232,11 +232,75 @@ def test_main_accepts_cell_size_option(tmp_path: Path) -> None:
     assert gen_maze.main([str(layout_file), str(narrow), "--cell-size", "0.125"]) == 0
     assert gen_maze.main([str(layout_file), str(default)]) == 0
     assert "floorSize 0.6250 0.5000" in narrow.read_text(encoding="utf-8")
-    assert "floorSize 1.2500 1.0000" in default.read_text(encoding="utf-8")
+    assert "floorSize 1.5000 1.2000" in default.read_text(encoding="utf-8")
 
 
 def test_exit_sign_is_left_out_of_narrow_mazes() -> None:
-    """The sign is 30 cm wide, so it is only added when cells are at least the default width."""
+    """The sign is 30 cm wide, so it is only added when cells are at least as wide as the sign."""
     layout_text = "#####\n#S.R#\n#####"
-    assert 'name "exit_sign"' in gen_maze.build_world(gen_maze.parse_layout(layout_text))
-    assert 'name "exit_sign"' not in gen_maze.build_world(gen_maze.parse_layout(layout_text, cell_size_m=0.125))
+    assert 'name "exit_sign_0"' in gen_maze.build_world(gen_maze.parse_layout(layout_text))
+    assert 'name "exit_sign_' not in gen_maze.build_world(gen_maze.parse_layout(layout_text, cell_size_m=0.125))
+
+
+def test_each_entrance_gets_its_own_sign_above_it() -> None:
+    """With two entrances far apart, each start cell has a sign on the wall just south of it."""
+    layout = gen_maze.parse_layout("#######\n#S...<#\n#######")
+    world = gen_maze.build_world(layout)
+    for index, col in ((0, 1), (1, 5)):
+        x_m, y_m = gen_maze.cell_center_m(layout, 2, col)
+        sign = world.split(f'name "exit_sign_{index}"')[0].rsplit("Solid {", 1)[1]
+        assert f"translation {x_m:.4f} {y_m:.4f}" in sign
+
+
+# A small tree maze: S faces east into its alcove, < faces west into its alcove.
+TREE = """
+#######
+#<...S#
+###.###
+###R###
+#######
+"""
+
+
+def test_start_cells_give_robot_and_heading() -> None:
+    """S and 2 face east, < faces west; robot 1 always comes first."""
+    assert gen_maze.start_cells(gen_maze.parse_layout(TREE)) == [(1, 5, gen_maze.EAST), (1, 1, gen_maze.WEST)]
+    assert gen_maze.heading_rad(gen_maze.EAST) == 0.0
+    assert gen_maze.heading_rad(gen_maze.WEST) == pytest.approx(math.pi)
+
+
+def test_right_hand_round_trip_drives_every_corridor_twice() -> None:
+    """From S the walk goes out, into the side branch on its right, on to <, and back to S."""
+    layout = gen_maze.parse_layout(TREE)
+    trip = gen_maze.right_hand_round_trip(layout)
+    # Facing west out of S, the branch south of (1, 3) is on the left, so the robot passes it
+    # first and takes it on the way back, when it is on the right.
+    assert trip == [(1, 5), (1, 4), (1, 3), (1, 2), (1, 1), (1, 2), (1, 3), (2, 3), (3, 3), (2, 3), (1, 3), (1, 4), (1, 5)]
+    assert gen_maze.round_trip_split(layout) == (12, 4)
+
+
+def test_right_hand_round_trip_turns_back_at_hazards() -> None:
+    """A hazard counts as a wall: the walk never enters it."""
+    layout = gen_maze.parse_layout("#######\n#H...S#\n#######")
+    trip = gen_maze.right_hand_round_trip(layout)
+    assert (1, 1) not in trip
+    assert trip == [(1, 5), (1, 4), (1, 3), (1, 2), (1, 3), (1, 4), (1, 5)]
+
+
+def test_survivor_in_a_dead_end_stands_in_the_hugging_lane() -> None:
+    """In a dead end the cylinder touches the end wall and stands SURVIVOR_LANE_OFFSET_M from the right wall."""
+    layout = gen_maze.parse_layout(TREE)
+    x_m, y_m = gen_maze.survivor_position_m(layout, 3, 3)
+    cx, cy = gen_maze.cell_center_m(layout, 3, 3)
+    half = layout.cell_size_m / 2
+    # Driving south into the dead end: the end wall is south (-y) and the right wall is west (-x).
+    assert y_m == pytest.approx(cy - half + gen_maze.SURVIVOR_RADIUS_M)
+    assert x_m == pytest.approx(cx - half + gen_maze.SURVIVOR_LANE_OFFSET_M)
+    # The gap between cylinder and right wall is far too narrow for the 7.4 cm robot.
+    assert gen_maze.SURVIVOR_LANE_OFFSET_M - gen_maze.SURVIVOR_RADIUS_M < 0.074
+
+
+def test_survivor_outside_a_dead_end_stays_in_the_cell_centre() -> None:
+    """With two or more open neighbours there is no end wall, so the cylinder stays centred."""
+    layout = gen_maze.parse_layout(SMALL)  # R at (1, 3) has the floor to its west and a hazard to its south
+    assert gen_maze.survivor_position_m(layout, 1, 3) == pytest.approx(gen_maze.cell_center_m(layout, 1, 3))
