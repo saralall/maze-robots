@@ -2,15 +2,16 @@
 
 Messages are dictionaries sent as JSON text (SPEC §8), for example:
 
-    {"v": 1, "type": "junction", "robot": 1, "t": 12.34,
-     "pos": [0.52, 1.10], "exits": {"N": "explored", "E": "unexplored"},
-     "from": [0.52, 0.85], "dir": "N"}
+    {"v": 1, "type": "survivor", "robot": 1, "t": 12.34, "pos": [0.52, 1.10]}
 
 Types and their extra fields:
-    junction: "pos", "exits", optional "from" + "dir" (corridor used to arrive)
-    survivor: "pos" of the survivor
-    hazard:   "pos" of the hazard, "jid_pos" and "dir" of the blocked exit
-    status:   "state" of the sender
+    survivor: "pos" of the survivor (estimated by the sender)
+    hazard:   "pos" of the hazard (allowed by the format; the scout does not send it)
+    status:   "pos" of the sender, its "state" and "half_done" (True once it has
+              reached the other robot's entrance; the finish rule needs it)
+
+Survivors from both robots are merged without duplicates: a sighting near a
+known survivor is the same survivor (is_new_survivor).
 
 Devices: the e-puck radio emitter and receiver. They are passed in by
 `scout.py` through `init()`, so this module never imports Webots and its
@@ -18,6 +19,7 @@ encoding functions can be tested with pytest.
 """
 
 import json
+import math
 from typing import TYPE_CHECKING
 
 import config
@@ -25,7 +27,7 @@ import config
 if TYPE_CHECKING:
     from controller import Emitter, Receiver
 
-MESSAGE_TYPES = ("junction", "survivor", "hazard", "status")
+MESSAGE_TYPES = ("survivor", "hazard", "status")
 
 # Radio devices and this robot's id, set once by init().
 _emitter: "Emitter | None" = None
@@ -80,6 +82,25 @@ def decode(text: str) -> dict | None:
     if msg.get("type") not in MESSAGE_TYPES:
         return None
     return msg
+
+
+def is_new_survivor(pos: tuple[float, float], known: list[tuple[float, float]], radius_m: float) -> bool:
+    """Check whether a survivor sighting is a survivor not known yet.
+
+    Both robots estimate survivor positions from their own odometry, so the same
+    survivor gets slightly different positions. Survivors stand in different
+    dead ends, far apart, so any sighting within radius_m of a known survivor
+    is taken to be that survivor.
+
+    Args:
+        pos: Estimated (x, y) of the sighting in metres.
+        known: Positions of the survivors known so far (own and received).
+        radius_m: Sightings closer than this to a known survivor are duplicates.
+
+    Returns:
+        True if no known survivor is within radius_m.
+    """
+    return all(math.dist(pos, other) > radius_m for other in known)
 
 
 def init(emitter: "Emitter", receiver: "Receiver", robot_id: int, time_step_ms: int) -> None:

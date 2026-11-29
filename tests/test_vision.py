@@ -73,8 +73,25 @@ def test_bigger_blob_is_closer() -> None:
 def test_dark_red_and_orange_are_not_red() -> None:
     """Dim red or red mixed with green (orange) does not count as a survivor."""
     pixels = np.full((HEIGHT, WIDTH, 4), 128, dtype=np.uint8)
-    pixels[10:20, 0:20] = (20, 20, 90, 255)  # too dark
+    pixels[10:20, 0:20] = (10, 10, 40, 255)  # too dark
     pixels[10:20, 30:50] = (20, 180, 230, 255)  # orange: green too strong
+    assert find_red_blob(pixels.tobytes(), WIDTH, HEIGHT, FOV_RAD) is None
+
+
+def test_survivor_in_shadow_is_red() -> None:
+    """The dark, shadowed side of a survivor (measured in maze_a) still counts as red."""
+    pixels = np.full((HEIGHT, WIDTH, 4), 128, dtype=np.uint8)
+    pixels[:, 20:52] = (14, 11, 71, 255)
+    detection = find_red_blob(pixels.tobytes(), WIDTH, HEIGHT, FOV_RAD)
+    assert detection is not None
+    assert detection.area_px == HEIGHT * 32
+
+
+def test_walls_and_floor_are_not_red() -> None:
+    """A wall pixel and a reddish wooden floor pixel do not count as red."""
+    pixels = np.full((HEIGHT, WIDTH, 4), 128, dtype=np.uint8)
+    pixels[:, 0:26] = (60, 63, 74, 255)  # wall (B, G, R)
+    pixels[:, 26:52] = (70, 100, 141, 255)  # wood: red - green = 41
     assert find_red_blob(pixels.tobytes(), WIDTH, HEIGHT, FOV_RAD) is None
 
 
