@@ -66,6 +66,7 @@ SURVIVOR_LANE_MIN_M = 0.045
 SURVIVOR_LANE_MAX_M = 0.15
 # SO: shift each robot's start by up to this much in x and y (metres) and turn it by
 # up to this much (radians). The robots still think they start at START_POSES, so
-# their odometry starts with exactly this error.
+# their odometry position starts with exactly the shift. The turn gives no heading
+# error (the heading comes from the compass); it tests how the wall follower recovers.
 START_OFFSET_MAX_M = 0.0
 START_OFFSET_MAX_RAD = 0.0

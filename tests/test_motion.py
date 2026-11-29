@@ -375,3 +375,10 @@ def test_config_thresholds_separate_the_measured_readings(width: str) -> None:
     assert 67 < cfg.RIGHT_LOST_IR and cfg.WALL_SEEN_IR > cfg.RIGHT_LOST_IR
     assert cfg.MODE in ("bang_bang", "p") and cfg.LATERAL_SOURCE in ("right_wall", "centre")
     assert cfg.CRUISE_SPEED_M_S / wallfollow.WHEEL_RADIUS_M < wallfollow.MAX_WHEEL_SPEED_RAD_S
+
+
+def test_unknown_override_names_the_config_file() -> None:
+    """A typo in an override fails, and the error names the module's own file."""
+    cfg = types.ModuleType("supervisor_config")
+    with pytest.raises(AttributeError, match=r"supervisor_config\.py has no setting 'VISUAL'"):
+        wallfollow.apply_overrides(cfg, ["VISUAL=0"])

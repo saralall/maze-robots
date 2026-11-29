@@ -126,7 +126,6 @@ def main() -> None:
     if supervisor_config.VISUALS and has_layout:
         visuals = Visuals(supervisor, nodes, world_name, time_step_ms, moved)
 
-    RESULTS_DIR.mkdir(exist_ok=True)
     out_path = RESULTS_DIR / f"true_{world_name}.csv"
     is_new_file = not out_path.exists()
     with out_path.open("a", newline="", encoding="utf-8") as file:

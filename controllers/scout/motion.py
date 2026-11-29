@@ -118,7 +118,7 @@ def apply_overrides(cfg: ModuleType, argv: list[str]) -> list[str]:
         The overrides that were applied, as "NAME=VALUE" strings, for the log.
 
     Raises:
-        AttributeError: If a name is not in config.py (a typo must not be silently ignored).
+        AttributeError: If a name is not in the config module (a typo must not be silently ignored).
     """
     applied = []
     for item in argv:
@@ -126,7 +126,8 @@ def apply_overrides(cfg: ModuleType, argv: list[str]) -> list[str]:
             continue
         name, value = item.split("=", 1)
         if not hasattr(cfg, name):
-            raise AttributeError(f"config.py has no setting {name!r}")
+            # Name the real file: the supervisor passes supervisor_config, the scout config.
+            raise AttributeError(f"{cfg.__name__}.py has no setting {name!r}")
         current = getattr(cfg, name)
         if isinstance(current, bool):
             # bool("False") would be True, so booleans are read from the text.
