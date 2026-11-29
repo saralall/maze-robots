@@ -1,0 +1,153 @@
+# Experiments: draft for the report chapter "Experimental testing"
+
+All numbers come from `results/summary.csv` and `results/summary_by_setup.csv`, which are
+produced by the commands at the end of this file. The charts are in `results/charts/`.
+**Headless Webots runs (R2025a, fast mode, sensor noise on).** Not yet repeated in the
+Webots window.
+
+## Setup
+
+- **Mazes:** `maze_a` (simple, 3 survivors, 2 hazards), `maze_b` (medium, 4 survivors,
+  2 hazards) and `maze_c` (complex, 5 survivors, 3 hazards). All have 30 cm corridors,
+  no loops and two entrances, A and B.
+- **Robots:** e-puck with 8 IR sensors, camera, wheel encoders, compass, 3 floor
+  sensors and radio. Both robots follow the right wall: robot 1 from A, robot 2 from B.
+- **Setups:**
+
+  | ID | Robots | Radio | Wall following | Question |
+  |---|---|---|---|---|
+  | T1 | 1 | off | P (PD) | Baseline: one robot drives the full round trip |
+  | T2 | 2 | off | P (PD) | What does a second robot give without cooperation? |
+  | T3 | 2 | on | P (PD) | What does the radio "half done" rule give? |
+  | T4 | 2 | on | bang-bang | P vs bang-bang (compare with T3) |
+  | T5 | (all runs) | | | Odometry estimate vs true position |
+
+- **Runs:** 5 seeds per setup and maze, so 60 runs in total. **Every run succeeded:**
+  every survivor was reported, every corridor cell was visited, every robot finished
+  before the 300 s limit, and there were no collisions and no hazard entries.
+- **Measured from the logs:**
+  - Mission time: when the last robot reaches DONE.
+  - Time until every survivor is reported by either robot.
+  - Time until every corridor cell has been visited by either robot.
+  - Total true distance driven.
+  - Right-wall gap while hugging the wall.
+  - Odometry error.
+
+  The true positions come from the supervisor, and only the analysis uses them.
+- **Definitions to state next to the tables:**
+  - A run *succeeds* when every robot is DONE before 300 s, every survivor is
+    reported and every corridor cell is visited. (The runner's PASS/FAIL line checks
+    only the first two; the coverage comes from the true log in the analysis.) Collisions and hazard entries are counted separately and don't make a run
+    fail (SPEC: entering a hazard is a mistake, not a failure). All 60 runs had none.
+  - `survivors_found` in a scout log counts the survivors a robot *knows*: the ones it
+    saw plus the ones it received by radio. The `source` column of
+    `survivors_*.csv` tells them apart.
+
+## Results
+
+### Mission time, survivors and coverage (T1, T2, T3)
+
+Mean of 5 runs, in seconds. The standard deviations are below 0.1 s, so they are not shown.
+
+| Maze | Setup | Mission time | All survivors reported | Full coverage | Total distance (m) |
+|---|---|---|---|---|---|
+| maze_a | T1 | 173.7 | 150.1 | 148.8 | 9.29 |
+| maze_a | T2 | 173.8 | 70.4 | 69.1 | 18.57 |
+| maze_a | T3 | 94.1 | 70.4 | 69.1 | 9.47 |
+| maze_b | T1 | 228.2 | 156.6 | 201.7 | 12.24 |
+| maze_b | T2 | 228.2 | 92.2 | 92.4 | 24.48 |
+| maze_b | T3 | 118.9 | 92.2 | 92.4 | 12.43 |
+| maze_c | T1 | 249.3 | 196.9 | 211.4 | 12.85 |
+| maze_c | T2 | 249.4 | 76.8 | 91.3 | 25.71 |
+| maze_c | T3 | 129.2 | 76.8 | 91.3 | 13.04 |
+
+Charts: `mission_time.png`, `time_all_survivors.png`, `time_full_coverage.png`, `distance.png`.
+
+- **T1 vs T2 (a second robot, no radio).**
+  - Mission time stays the same: without radio a robot can't know that its partner
+    covered the other half, so each robot still drives the full round trip.
+  - The second robot halves the time until all survivors are found (−41 % to −61 %)
+    and until the maze is covered (−54 % to −57 %). The two robots search the two
+    halves at the same time.
+  - The total distance doubles: both robots drive everything.
+- **T2 vs T3 (radio "half done" rule).**
+  - Mission time drops by 46–48 % and total distance by 49 %. Each robot stops at the
+    other entrance as soon as the partner reports that its half is done.
+  - Time to find all survivors doesn't change: the radio doesn't make the search
+    faster, it ends the mission as soon as the search is complete.
+  - The robot that arrives first waits at most 9 s for its partner (maze_a: robot 1
+    arrives at 86 s and robot 2 at 94 s).
+- **Hypotheses (SPEC §11):** both confirmed. A second robot cuts the search time but
+  not the mission time without radio. The radio rule cuts the mission time and the
+  distance.
+
+### P vs bang-bang wall following (T3 vs T4)
+
+| Maze | Mode | Mission time (s) | Gap mean (cm) | Gap std (cm) | Closest to a wall (cm) |
+|---|---|---|---|---|---|
+| maze_a | P (T3) | 94.1 | 2.44 | 0.11 | 2.14 |
+| maze_a | bang-bang (T4) | 104.8 | 2.25 | 0.53 | 0.74 |
+| maze_b | P (T3) | 118.9 | 2.45 | 0.10 | 2.13 |
+| maze_b | bang-bang (T4) | 126.3 | 2.21 | 0.53 | 0.73 |
+| maze_c | P (T3) | 129.2 | 2.44 | 0.12 | 2.13 |
+| maze_c | bang-bang (T4) | 140.3 | 2.13 | 0.62 | 0.69 |
+
+Chart: `wall_gap.png`.
+
+- **Steadier gap:** P control (really PD: the compass heading error adds damping) keeps
+  the gap 5 times steadier than bang-bang (std 0.11 cm vs 0.53–0.62 cm).
+- **Never close to a wall:** P control never comes closer than 2.1 cm to a wall, while
+  bang-bang swings to 0.7 cm. Neither mode touched a wall.
+- **Faster:** P control finishes 6–12 % sooner. Bang-bang zig-zags, which costs time:
+  more corrections, and the robot is more often at an angle when it reaches a turn.
+- **Hypothesis confirmed:** P control is steadier and faster.
+
+### Localisation accuracy (T5)
+
+Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated vs true path).
+
+- **Size of the error:**
+  - Mean odometry error over all 60 runs: 2.2–2.9 cm. Largest error in any run: 5.1 cm.
+  - The arrival check uses a radius of 30 cm and the next dead end is ≥ 60 cm away, so
+    the margin is about 6 times the worst error. The coloured-panel fallback (SPEC §6)
+    is not needed.
+- **Shape over a round trip:** the error grows on the way out (up to about 5 cm halfway)
+  and shrinks on the way back, to under 0.5 cm at the start (T1).
+  - The heading comes from the compass, so it doesn't drift. What is left is a small
+    error in the distance per wheel turn, which always points the same way along a
+    corridor.
+  - On the way back the robot drives the same corridors in the opposite direction, so
+    this error cancels. The other entrance, at the halfway point, is where the error
+    is largest (4.5–4.7 cm in T3).
+- **Survivor positions:** reported positions are on average 2.4 cm from the true
+  cylinder position.
+
+### Repeatability
+
+- All 5 seeds give practically the same result: standard deviation of the mission time
+  ≤ 0.07 s, and of the hugging gap ≤ 0.01 cm.
+- The seed only changes the sensor noise, and the controller filters it out (moving
+  average of the IR readings, 3-reading hazard confirmation, compass-based turns).
+- So the variation between runs comes from the mazes and the setups, not from chance.
+- A limitation to state in the report: survivor positions and start poses were not
+  varied.
+
+## Observations made while testing (worth a paragraph in the report)
+
+- **Survivor in shadow:**
+  - The first camera rule (red ≥ 120 and 60 above green and blue) missed a survivor
+    that was seen from its shadowed side. The pixels read (B, G, R) = (14, 11, 71):
+    clearly red, but dark.
+  - A ratio rule (red ≥ 2 × green and ≥ 2 × blue, red ≥ 50) finds it. Walls
+    (74, 63, 60) and the wooden floor stay well below the ratio.
+- **Dead-end turnaround threshold:** in a 30 cm dead end the robot drives about 18 cm
+  between its two left turns. "Half a cell" (15 cm) would never fire, so the threshold
+  is 25 cm. Real corners are at least 60 cm apart.
+
+## How to reproduce
+
+```bash
+uv run python scripts/run_experiments.py --seeds 5   # 60 runs, about 15 min with 3 parallel Webots
+uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
+uv run python analysis/plots.py                      # results/charts/*.png
+```
