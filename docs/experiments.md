@@ -28,6 +28,8 @@ run once in the Webots window and behaved the same.
 - **Runs:** 5 seeds per setup and maze, so 105 runs in total. **Every run succeeded:**
   every survivor was reported, every corridor cell was visited, every robot finished
   before the 300 s limit, and there were no collisions and no hazard entries.
+- **Mission time counts only runs that finished.** A run that stops at the 300 s limit
+  gets no mission time, so failures don't pull the means up.
 - **Measured from the logs:**
   - Mission time: when the last robot reaches DONE.
   - Time until every survivor is reported by either robot.
@@ -238,7 +240,7 @@ Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
 | Gap std maze_c (cm) | 0.10 | 0.12 | 0.11 | 0.15 | 0.97 | 0.97 |
 | Closest wall maze_c (cm) | 2.21 | 2.13 | 2.07 | 1.96 | 2.02 | 2.02 |
 
-- **Faster works up to 0.12 m/s:** mission time drops by 20 % from 0.08 to 0.12 m/s.
+- **Faster works up to 0.12 m/s:** mission time drops by 20–23 % from 0.08 to 0.12 m/s.
   The wall gap gets less steady and the robot comes closer to the walls, but stays
   more than 1.9 cm away.
 - **Above 0.129 m/s it can't steer:** the e-puck's wheels turn at most 6.28 rad/s,
@@ -278,9 +280,10 @@ noise (2–20 %). Charts: `noise_success.png`, `noise_final_error.png`,
 
 - **Robust up to level 2** (encoder noise 0.005 rad per step, wheel scale 1 %, compass
   noise 0.02 rad and bias 0.01 rad, IR noise 5 %): every run succeeds and takes at most
-  3 % longer.
-- **Level 3 slows the robots down** (+34 to +75 % mission time) because the noisy
-  readings trigger extra corrections and turns. 2 of 5 runs in maze_b time out.
+  4 % longer.
+- **Level 3 slows the robots down** (+24 to +34 % mission time, counting only the runs
+  that finished) because the noisy readings trigger extra corrections and turns. 2 of
+  5 runs in maze_b time out.
 - **Level 4 breaks the wall following:** IR noise of 20 % and compass noise of 0.1 rad
   make the robot lose the wall and touch it. No run finishes.
 - **Odometry is not what breaks:** the final odometry error stays at 4–8 cm at every

@@ -14,7 +14,9 @@ Metrics (per run):
     success              every robot reached DONE before the time limit, every
                          survivor was reported by a robot's own camera, and every
                          drivable cell was visited.
-    time_s               mission time: when the last robot reached DONE.
+    time_s               mission time: when the last robot reached DONE. Empty if a
+                         robot only stopped at the time limit (not a real finish),
+                         so failed runs don't pull the means towards 300 s.
     time_all_survivors_s when the last survivor was first reported by either robot.
     time_full_coverage_s when the last drivable cell was first visited by either robot.
     coverage_pct         share of drivable cells (not walls, not hazards) visited.
@@ -267,7 +269,9 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     # Mission time: the last robot to finish. After a breakdown (T8) robot 2 never
     # finishes, so only robot 1 counts.
     done = [done_time(scout[r]) for r in robot_ids if r in run_experiments.finishers(setup)]
-    time_s = max(done) if all(d is not None for d in done) else None  # pyright: ignore[reportArgumentType]
+    # A scout also goes to DONE when the time is up; that is no finish.
+    finished = all(d is not None and d < TIME_LIMIT_S for d in done)
+    time_s = max(done) if finished else None  # pyright: ignore[reportArgumentType]
 
     # Survivors.
     survivor_cells = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)

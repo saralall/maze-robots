@@ -214,7 +214,7 @@ def trajectory_chart(layout_name: str) -> None:
 
 
 def sweep_chart(rows: list[dict[str, str]], prefix: str, x_column: str, metric: str,
-                title: str, xlabel: str, ylabel: str, filename: str) -> None:
+                title: str, xlabel: str, ylabel: str, filename: str, fail_y: float | None = None) -> None:
     """Line chart of one metric against one varied setting, one line per layout.
 
     T3 is the reference point of every sweep (its setting is the default), so it is
@@ -231,19 +231,28 @@ def sweep_chart(rows: list[dict[str, str]], prefix: str, x_column: str, metric: 
         xlabel: x axis label.
         ylabel: y axis label.
         filename: PNG name in results/charts/.
+        fail_y: If given, a setting where no run has a value (e.g. no run finished)
+            is marked with an x at this height instead of being left out silently.
     """
     fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
+    failed: set[float] = set()
     for layout in LAYOUTS:
         points: dict[float, list[float]] = {}
         for r in rows:
             if r["layout"] == layout and (r["setup"] == "T3" or r["setup"].startswith(prefix)):
                 value = (r["success"] == "True") if metric == "success" else r[metric]
+                values = points.setdefault(float(r[x_column]), [])
                 if value != "":
-                    points.setdefault(float(r[x_column]), []).append(float(value))
-        if len(points) > 1:
-            xs = sorted(points)
-            ax.plot(xs, [statistics.fmean(points[x]) for x in xs], "o-", color=LAYOUT_COLOURS[layout],
+                    values.append(float(value))
+        measured = sorted(x for x, v in points.items() if v)
+        if len(measured) > 1:
+            ax.plot(measured, [statistics.fmean(points[x]) for x in measured], "o-", color=LAYOUT_COLOURS[layout],
                     linewidth=1.5, markersize=4, label=layout)
+        failed |= {x for x, v in points.items() if not v}
+    if fail_y is not None and failed:
+        # One grey mark per setting: the layouts' marks would lie on top of each other.
+        ax.plot(sorted(failed), [fail_y] * len(failed), "x", color=MUTED, markersize=8,
+                label="no run finished (any maze)")
     style(ax, title, ylabel)
     ax.set_xlabel(xlabel, color=MUTED)
     ax.legend(frameon=False, fontsize=8)
@@ -314,7 +323,7 @@ def main() -> int:
     for layout in LAYOUTS:
         trajectory_chart(layout)
     sweep_chart(rows, "V", "cruise_speed_m_s", "time_s", "Mission time vs cruise speed (T3 + V*)",
-                "cruise speed (m/s)", "seconds", "speed_time.png")
+                "cruise speed (m/s)", "seconds (finished runs)", "speed_time.png", fail_y=experiments.TIME_LIMIT_S)
     sweep_chart(rows, "V", "cruise_speed_m_s", "gap_std_cm", "Spread of the wall gap vs cruise speed",
                 "cruise speed (m/s)", "gap std (cm)", "speed_gap_std.png")
     sweep_chart(rows, "V", "cruise_speed_m_s", "min_clearance_cm", "Closest approach to a wall vs cruise speed",
