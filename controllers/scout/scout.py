@@ -123,6 +123,7 @@ class Scout:
         self.odometry = Odometry(start)
         self.follower = WallFollower(config)
         self.state = State.EXPLORE
+        self.start_delay_s = config.ROBOT_2_START_DELAY_S if robot_id == 2 else 0.0
         self.state_since_s = 0.0
         self.half_done = False  # reached the other entrance
         self.partner_half_done = False  # the partner said so by radio
@@ -281,6 +282,9 @@ class Scout:
         """Carry out the current state's action for this step."""
         if self.state not in (State.EXPLORE, State.AVOID_HAZARD):
             self.set_wheels(0.0, 0.0)  # REPORT_SURVIVOR, WAIT_PARTNER and DONE stand still
+            return
+        if self.robot.getTime() < self.start_delay_s:
+            self.set_wheels(0.0, 0.0)  # staggered start (T7): not started yet
             return
         before = self.follower.state
         readings = self.sensors.read(self.robot.getTime(), self.odometry.travelled_m)

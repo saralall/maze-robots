@@ -37,12 +37,16 @@ START_POSES = {
 # The defaults are for a run started by hand from the Webots window.
 
 RUN_ID = "dev"  # shared with the supervisor's log, so the two can be joined (SPEC §8)
-SETUP = "dev"  # experiment setup T1..T5 (SPEC §11)
+SETUP = "dev"  # experiment setup T1..T7 (SPEC §11)
 SEED = 0  # random seed of the simulation (written to the log only)
 LAYOUT = ""  # layout name; empty means "the name of the open world file"
 # Radio cooperation on/off (T2 vs T3). Off: the robot sends nothing, ignores what
 # it receives and drives the full round trip back to its own start (SPEC §6).
 RADIO_ENABLED = True
+# Staggered start (T7): robot 2 stands still for this long before it starts.
+# Robot 1 always starts at once. 0 = both start together. While it waits, robot 2's
+# log shows EXPLORE (it senses, listens and logs, but its wheels stand still).
+ROBOT_2_START_DELAY_S = 0.0
 
 # --- motion layer: wall follower (controllers/scout/motion.py) ---------------
 # Same values as controllers/motion_test_30/config.py, which were tuned in the

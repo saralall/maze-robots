@@ -337,7 +337,7 @@ Settings can be changed for one run with extra `controllerArgs` entries of the f
 ### Experiments (headless)
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # T1-T4 on all mazes, about 15 min
+uv run python scripts/run_experiments.py --seeds 5   # T1-T7 on all mazes, about 25 min
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 ```
@@ -366,7 +366,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 │   ├── check_env.py      # Smoke-tests every Python package
 │   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
 │   ├── run_motion_tests.py  # Headless wall-following tests
-│   └── run_experiments.py   # Headless scout experiments (T1-T4)
+│   └── run_experiments.py   # Headless scout experiments (T1-T7)
 ├── tests/                # pytest tests of the pure-logic modules
 ├── worlds/               # Webots world files (.wbt), generated; layouts/ has the drawings
 ├── pyproject.toml        # Python version + package list
