@@ -56,7 +56,9 @@ def build_dev_world(layout_name: str, cell_size_m: float) -> str:
         The .wbt file content.
     """
     text = (LAYOUT_DIR / f"{layout_name}.txt").read_text(encoding="utf-8")
-    return gen_maze.build_world(gen_maze.parse_layout(text, cell_size_m))
+    # No controller: the dev worlds are not in the scout's START_POSES, and the motion
+    # test runner sets the test controller in its own copy of the world.
+    return gen_maze.build_world(gen_maze.parse_layout(text, cell_size_m), robot_controller="<none>")
 
 
 def main() -> int:
