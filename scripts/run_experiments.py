@@ -16,6 +16,9 @@ Setups (SPEC §11):
         until the timeout, then drives back (what does cooperation cost then?).
     T7  as T3, but robot 2 starts late: 6 s x seed (6, 12, ..., 30 s), so the
         five seeds give five different start delays.
+    T8  as T3, but robot 2 breaks down at 40 s: it stops and goes silent. Robot 1
+        waits at B until the timeout and then drives robot 2's half too. Only
+        robot 1 has to finish.
 T5 (odometry vs true position) needs no runs of its own: every run logs both.
 
 Run id: <layout>-<setup>-<seed as two digits>, e.g. maze_b-T2-03 (SPEC §8). Each run
@@ -27,7 +30,7 @@ Devices used: none. It starts Webots as a separate program (it must be on the PA
 
 Usage:
     uv run python scripts/run_experiments.py --layouts maze_a --setups T3 --seeds 1
-    uv run python scripts/run_experiments.py                     # everything: 3 x 6 x 5 runs
+    uv run python scripts/run_experiments.py                     # everything: 3 x 7 x 5 runs
 """
 
 import argparse
@@ -57,6 +60,7 @@ SETUPS = {
     "T4": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=bang_bang"]},
     "T6": {"solo": True, "overrides": ["RADIO_ENABLED=1", "MODE=p"]},
     "T7": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "delay_per_seed_s": 6.0},
+    "T8": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "robot_2_fail_at_s": 40.0},
 }
 # The supervisor stops logging at 300 s (SPEC §1); 299 s is the last full sample.
 SIM_SECONDS = 299.0
@@ -76,7 +80,19 @@ def start_delay_s(setup: str, seed: int) -> float:
     return SETUPS[setup].get("delay_per_seed_s", 0.0) * seed
 
 
-def build_world(layout: str, setup: str, seed: int, project: Path) -> Path:
+def robot2_fail_s(setup: str) -> float:
+    """Return the time in seconds at which robot 2 breaks down in a setup (0 if it never does)."""
+    return SETUPS[setup].get("robot_2_fail_at_s", 0.0)
+
+
+def finishers(setup: str) -> list[int]:
+    """Return the robots that must reach DONE in a setup: robot 2 can't after a breakdown."""
+    if SETUPS[setup]["solo"] or robot2_fail_s(setup) > 0:
+        return [1]
+    return [1, 2]
+
+
+def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool = False) -> Path:
     """Write the temporary world of one run.
 
     Args:
@@ -84,6 +100,8 @@ def build_world(layout: str, setup: str, seed: int, project: Path) -> Path:
         setup: Setup id, a key of SETUPS.
         seed: Random seed of the simulation (changes the sensor noise).
         project: Temporary Webots project folder (its controllers/ links to the real one).
+        visuals: Keep the supervisor's demo visuals on (only to check that they
+            change nothing for the robots).
 
     Returns:
         Path of the world file; its name is the run id, so its logs are unique.
@@ -93,14 +111,18 @@ def build_world(layout: str, setup: str, seed: int, project: Path) -> Path:
     overrides = [f"RUN_ID={run_id}", f"SETUP={setup}", f"SEED={seed}", f"LAYOUT={layout}", *spec["overrides"]]
     if "delay_per_seed_s" in spec:
         overrides.append(f"ROBOT_2_START_DELAY_S={start_delay_s(setup, seed)}")
+    if robot2_fail_s(setup) > 0:
+        overrides.append(f"ROBOT_2_FAIL_AT_S={robot2_fail_s(setup)}")
     # The motion test runner already knows how to set the robots' controller and
     # arguments, the seed, and how to take robot 2 out.
     path = run_motion_tests.build_world(layout, "scout", overrides, seed, run_id, project, spec["solo"])
     text = path.read_text(encoding="utf-8")
     if SUPERVISOR_LINE not in text:
         raise ValueError(f"{layout} has no supervisor_logger")
-    # The supervisor takes the run id from its first controller argument.
-    text = text.replace(SUPERVISOR_LINE, f'{SUPERVISOR_LINE}\n  controllerArgs [\n    "{run_id}"\n  ]', 1)
+    # The supervisor takes the run id from its first controller argument. Nobody watches
+    # a headless run, so its demo visuals are switched off unless asked for.
+    args = f'"{run_id}"\n    "VISUALS={int(visuals)}"'
+    text = text.replace(SUPERVISOR_LINE, f"{SUPERVISOR_LINE}\n  controllerArgs [\n    {args}\n  ]", 1)
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -162,7 +184,7 @@ def one_run(job: dict) -> dict:
     """Run one simulation until both scouts are DONE or the time limit is logged.
 
     Args:
-        job: layout, setup, seed, project, port and wall_seconds.
+        job: layout, setup, seed, project, port, wall_seconds and visuals.
 
     Returns:
         The job plus "run_id", "wall_s" (real seconds), "verdict" (see verdict())
@@ -172,9 +194,10 @@ def one_run(job: dict) -> dict:
     robots = [1] if SETUPS[job["setup"]]["solo"] else [1, 2]
     true_log = RESULTS_DIR / f"true_{run_id}.csv"
     scout_logs = [RESULTS_DIR / f"scout_{run_id}_r{r}.csv" for r in robots]
+    finisher_logs = [RESULTS_DIR / f"scout_{run_id}_r{r}.csv" for r in finishers(job["setup"])]
     for old in [true_log, *scout_logs, *(RESULTS_DIR / f"survivors_{run_id}_r{r}.csv" for r in robots)]:
         old.unlink(missing_ok=True)  # one set of logs per run id, so nothing is mixed
-    world_path = build_world(job["layout"], job["setup"], job["seed"], job["project"])
+    world_path = build_world(job["layout"], job["setup"], job["seed"], job["project"], job["visuals"])
 
     webots = shutil.which("webots")
     if webots is None:
@@ -185,7 +208,7 @@ def one_run(job: dict) -> dict:
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
     )
     while process.poll() is None:
-        all_done = all(last_state(log) == "DONE" for log in scout_logs)
+        all_done = all(last_state(log) == "DONE" for log in finisher_logs)
         timed_out = time.monotonic() - started > job["wall_seconds"]
         if all_done or run_motion_tests.last_logged_time(true_log) >= SIM_SECONDS or timed_out:
             if all_done:
@@ -197,7 +220,7 @@ def one_run(job: dict) -> dict:
     lines = [ln for ln in output.splitlines() if "Fontconfig" not in ln]
     gen_maze = run_motion_tests.motion_runs.gen_maze
     n_survivors = len(gen_maze.cells_with(run_motion_tests.motion_runs.load_maze_layout(job["layout"]), gen_maze.SURVIVOR_CHAR))
-    result = verdict([read_rows(log) for log in scout_logs], n_survivors)
+    result = verdict([read_rows(log) for log in finisher_logs], n_survivors)
     return {**job, "run_id": run_id, "wall_s": time.monotonic() - started, "verdict": result, "lines": lines}
 
 
@@ -221,6 +244,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--workers", type=int, default=3, help="Webots instances in parallel")
     parser.add_argument("--wall-seconds", type=float, default=240.0, help="safety limit in real seconds per run")
     parser.add_argument("--verbose", action="store_true", help="print every run's controller output")
+    parser.add_argument("--visuals", action="store_true", help="keep the supervisor's demo visuals on")
     args = parser.parse_args(argv)
 
     RESULTS_DIR.mkdir(exist_ok=True)
@@ -229,7 +253,8 @@ def main(argv: list[str]) -> int:
         (project / "worlds").mkdir()
         (project / "controllers").symlink_to(ROOT / "controllers")
         jobs = [
-            {"layout": layout, "setup": setup, "seed": seed, "project": project, "wall_seconds": args.wall_seconds}
+            {"layout": layout, "setup": setup, "seed": seed, "project": project, "wall_seconds": args.wall_seconds,
+             "visuals": args.visuals}
             for layout in args.layouts
             for setup in args.setups
             for seed in range(args.first_seed, args.first_seed + args.seeds)

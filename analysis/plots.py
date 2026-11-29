@@ -13,7 +13,7 @@ run logs, and writes PNG charts to results/charts/:
     staggered_start.png      mission time vs robot 2's start delay (T3 at 0 s, T7)
 
 Setups always keep the same colour (T1 blue, T2 orange, T3 aqua, T4 yellow,
-T6 magenta), so a setup looks the same in every chart. T7 is only in
+T6 magenta, T8 grey), so a setup looks the same in every chart. T7 is only in
 staggered_start.png (see SETUPS). Devices used: none.
 
 Usage:
@@ -43,12 +43,12 @@ LAYOUTS = ("maze_a", "maze_b", "maze_c")
 # Setups in the bar charts. T7 is left out on purpose: its five runs have five
 # different start delays, so one bar with an error bar would mix a setting we chose
 # with run-to-run spread. staggered_start.png shows T7 against the delay instead.
-SETUPS = ("T1", "T2", "T3", "T4", "T6")
+SETUPS = ("T1", "T2", "T3", "T4", "T6", "T8")
 SETUP_LABELS = {"T1": "T1 one robot", "T2": "T2 two, no radio", "T3": "T3 two, radio", "T4": "T4 radio, bang-bang",
-                "T6": "T6 partner failed"}
+                "T6": "T6 partner failed", "T8": "T8 partner fails at 40 s"}
 # Fixed categorical order of a validated colour-blind-safe palette (blue, orange, aqua,
 # yellow, magenta).
-COLOURS = {"T1": "#2a78d6", "T2": "#eb6834", "T3": "#1baf7a", "T4": "#eda100", "T6": "#e87ba4"}
+COLOURS = {"T1": "#2a78d6", "T2": "#eb6834", "T3": "#1baf7a", "T4": "#eda100", "T6": "#e87ba4", "T8": "#7a7a7a"}
 LAYOUT_COLOURS = {"maze_a": "#2a78d6", "maze_b": "#eb6834", "maze_c": "#1baf7a"}
 TEXT, MUTED, GRID = "#222222", "#666666", "#e4e4e4"
 

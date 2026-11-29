@@ -39,3 +39,12 @@ def test_start_delay_only_in_t7() -> None:
     """Robot 2 starts 6 s x seed late in T7 and at once in every other setup."""
     assert run_experiments.start_delay_s("T7", 3) == 18.0
     assert run_experiments.start_delay_s("T3", 3) == 0.0
+
+
+def test_robot_2_fails_only_in_t8() -> None:
+    """Robot 2 breaks down at 40 s in T8; then only robot 1 has to finish."""
+    assert run_experiments.robot2_fail_s("T8") == 40.0
+    assert run_experiments.robot2_fail_s("T3") == 0.0
+    assert run_experiments.finishers("T8") == [1]
+    assert run_experiments.finishers("T6") == [1]
+    assert run_experiments.finishers("T3") == [1, 2]

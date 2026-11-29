@@ -209,4 +209,9 @@ Robot {
   name "supervisor"
   controller "supervisor_logger"
   supervisor TRUE
+  children [
+    Receiver {
+      channel 1
+    }
+  ]
 }

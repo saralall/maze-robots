@@ -47,6 +47,10 @@ RADIO_ENABLED = True
 # Robot 1 always starts at once. 0 = both start together. While it waits, robot 2's
 # log shows EXPLORE (it senses, listens and logs, but its wheels stand still).
 ROBOT_2_START_DELAY_S = 0.0
+# Partner failure (T8): from this time on robot 2 stops its wheels and sends nothing,
+# as if it had broken down; it keeps logging, so its state stays frozen in the log.
+# Robot 1 is never affected. 0 = robot 2 never fails.
+ROBOT_2_FAIL_AT_S = 0.0
 
 # --- motion layer: wall follower (controllers/scout/motion.py) ---------------
 # Same values as controllers/motion_test_30/config.py, which were tuned in the

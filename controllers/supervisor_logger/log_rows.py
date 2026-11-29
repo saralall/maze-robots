@@ -33,9 +33,12 @@ def run_id_from_args(argv: list[str]) -> str:
         argv: The controller's sys.argv (program name first).
 
     Returns:
-        The run id: the first argument if it is not empty, otherwise "dev".
+        The run id: the first argument if it is not empty and not a NAME=VALUE
+        override, otherwise "dev".
     """
-    if len(argv) > 1 and argv[1].strip():
+    # A NAME=VALUE argument is a config override, not a run id (a world opened in
+    # the window may pass only overrides, e.g. VISUALS=0).
+    if len(argv) > 1 and argv[1].strip() and "=" not in argv[1]:
         return argv[1].strip()
     return DEFAULT_RUN_ID
 

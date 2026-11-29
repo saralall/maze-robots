@@ -2,8 +2,8 @@
 
 All numbers come from `results/summary.csv` and `results/summary_by_setup.csv`, which are
 produced by the commands at the end of this file. The charts are in `results/charts/`.
-**Headless Webots runs (R2025a, fast mode, sensor noise on).** Not yet repeated in the
-Webots window.
+**Headless Webots runs (R2025a, fast mode, sensor noise on).** All three mazes were also
+run once in the Webots window and behaved the same.
 
 ## Setup
 
@@ -23,8 +23,9 @@ Webots window.
   | T5 | (all runs) | | | Odometry estimate vs true position |
   | T6 | 1 | on | P (PD) | Partner failure: what does the radio rule cost if robot 2 never comes? |
   | T7 | 2 | on | P (PD) | Staggered start: robot 2 starts late, 6 s × run number (6–30 s) |
+  | T8 | 2 | on | P (PD) | Partner fails mid-mission: robot 2 stops and goes silent at 40 s |
 
-- **Runs:** 5 seeds per setup and maze, so 90 runs in total. **Every run succeeded:**
+- **Runs:** 5 seeds per setup and maze, so 105 runs in total. **Every run succeeded:**
   every survivor was reported, every corridor cell was visited, every robot finished
   before the 300 s limit, and there were no collisions and no hazard entries.
 - **Measured from the logs:**
@@ -41,7 +42,7 @@ Webots window.
     reported and every corridor cell is visited. (The runner's PASS/FAIL line checks
     only the first two; the coverage comes from the true log in the analysis.)
     Collisions and hazard entries are counted separately and don't make a run fail
-    (SPEC: entering a hazard is a mistake, not a failure). All 90 runs had none.
+    (SPEC: entering a hazard is a mistake, not a failure). All 105 runs had none.
   - `survivors_found` in a scout log counts the survivors a robot *knows*: the ones it
     saw plus the ones it received by radio. The `source` column of
     `survivors_*.csv` tells them apart.
@@ -123,6 +124,30 @@ comes, gives up after the 30 s timeout and drives back to A.
   is the trade-off of the timeout value: long enough for a partner that is late
   (see T7), short enough for a partner that has failed.
 
+### Partner fails during the mission (T8)
+
+As T3, but at 40 s robot 2 breaks down: it stops its wheels and sends nothing more
+(it keeps logging, so its state stays frozen). Only robot 1 has to finish. Mission
+time in seconds (robot 1's finish), seed 1; the other seeds differ by at most 0.2 s:
+
+| Maze | T6 (partner never started) | T8 (partner fails at 40 s) |
+|---|---|---|
+| maze_a | 203.7 | 214.2 |
+| maze_b | 258.2 | 268.5 |
+| maze_c | 279.5 | 290.8 |
+
+- **All 15 runs succeed:** robot 1 waits 30 s at B, gives up and drives robot 2's half
+  as well, so every survivor is still found and every cell is visited.
+- **A broken-down robot is an obstacle:** T8 takes about 10.5 s longer than T6 on every
+  maze, and robot 1 drives about 0.2 m further (maze_a: 9.74 m vs 9.53 m). The extra
+  comes from getting past robot 2, which stands still in a corridor. There were no
+  collisions.
+- **Survivors already shared still count:** in maze_c robot 2 reported one survivor
+  (at 14.6 s) before it failed; robot 1 knew it from the radio.
+- **The margin gets thin:** maze_c finishes at 291 s, only 9 s before the 300 s limit.
+  A failure that leaves the partner in a worse place, or a longer timeout, could make
+  the large maze time out.
+
 ### Staggered start (T7)
 
 Chart: `staggered_start.png`. Robot 2 starts 6, 12, 18, 24 or 30 s after robot 1
@@ -161,7 +186,7 @@ chose with run-to-run spread). `staggered_start.png` shows it against the delay.
 Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated vs true path).
 
 - **Size of the error:**
-  - Mean odometry error over all 90 runs: 2.1–2.9 cm. Largest error in any run: 5.1 cm.
+  - Mean odometry error over the 90 runs of T1–T7: 2.1–2.9 cm. Largest error in any run: 5.1 cm.
   - The arrival check uses a radius of 30 cm and the next dead end is ≥ 60 cm away, so
     the margin is about 6 times the worst error. The coloured-panel fallback (SPEC §6)
     is not needed.
@@ -202,7 +227,7 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
 ## How to reproduce
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # 90 runs, about 25 min with 3 parallel Webots
+uv run python scripts/run_experiments.py --seeds 5   # 105 runs, about 30 min with 3 parallel Webots
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 ```
