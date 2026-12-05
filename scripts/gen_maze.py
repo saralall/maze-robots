@@ -97,8 +97,9 @@ ROBOT_START_Z_M = 0.0
 FLOOR_PARQUET_TYPE = "light strip"
 FLOOR_TEXTURE_SIZE_M = 0.5
 WALL_COLOR = (0.85, 0.82, 0.76)  # light warm plaster
-# Start/exit tile under the robots: pale green, purely visual. It has no bounding
-# object, so the floor sensors' rays pass through it and still see the floor.
+# Start/exit tile under the robots: pale green, purely visual, with no bounding
+# object. The robots start and finish on it in every run, so it does not disturb
+# the floor sensors in practice (unlike a flat trail strip that was tried).
 EXIT_TILE_COLOR = (0.7, 0.9, 0.7)
 EXIT_TILE_HEIGHT_M = 0.0005  # just above the floor, so it does not flicker with it
 # The entrances are called A (robot 1's start, S) and B (robot 2's start).
@@ -106,7 +107,8 @@ ENTRANCE_NAMES = "AB"
 # "EXIT A" / "EXIT B" sign standing on the wall just north of each start cell, facing
 # south towards the start view, so it hides nothing of the start cell. It is above
 # the IR sensors' reach (they look sideways at about 2 cm height) and has no
-# bounding object, so the robots cannot detect it or bump into it.
+# bounding object, so the robots cannot bump into it. Runs with the signs gave the
+# same robot logs as runs without them (identity check of PR #19).
 SIGN_WIDTH_M = 0.3
 SIGN_HEIGHT_M = 0.12
 SIGN_THICKNESS_M = 0.01
@@ -121,7 +123,10 @@ LETTER_SPACE_M = 0.02  # width of the space between "EXIT" and the entrance lett
 LETTER_EXTRA_DEPTH_M = 0.004
 # Large entrance letter lying on the start tile, readable from above (north up).
 # Visual only, like the tile: no bounding object, and dark green (not black like a
-# hazard, not red like a survivor), so neither sensor could mistake it.
+# hazard, not red like a survivor), so neither sensor should mistake it. A missing
+# bounding object alone is no guarantee (a flat trail strip without one still
+# changed the robots' runs), but runs with these letters gave the same robot logs as
+# runs without them (identity check of PR #19).
 FLOOR_LETTER_HEIGHT_M = 0.2  # letter size along north-south
 FLOOR_LETTER_WIDTH_M = 0.13
 FLOOR_LETTER_STROKE_M = 0.03
@@ -547,7 +552,7 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
 
     Returns:
         A Solid node with a flat black box that fills the whole cell. It keeps a
-        bounding object, because the floor sensors only detect bounding objects.
+        bounding object, so the floor sensors are sure to detect it.
     """
     x_m, y_m = cell_center_m(layout, row, col)
     size = f"{layout.cell_size_m:.4f} {layout.cell_size_m:.4f} {HAZARD_THICKNESS_M:.4f}"
@@ -600,7 +605,8 @@ def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
         col: Start cell column.
 
     Returns:
-        A Solid node without a bounding object (visual only, invisible to sensors).
+        A Solid node without a bounding object (visual only; tested not to change
+        the robots' runs).
     """
     x_m, y_m = cell_center_m(layout, row, col)
     size_m = (layout.cell_size_m, layout.cell_size_m, EXIT_TILE_HEIGHT_M)
@@ -731,8 +737,8 @@ def _floor_letter_node(layout: Layout, index: int, row: int, col: int) -> str:
         col: Start cell column.
 
     Returns:
-        A Solid node without a bounding object (visual only, invisible to sensors),
-        or an empty string if the cells are too narrow for the letter.
+        A Solid node without a bounding object (visual only; tested not to change
+        the robots' runs), or an empty string if the cells are too narrow for the letter.
     """
     if layout.cell_size_m < FLOOR_LETTER_HEIGHT_M:
         return ""  # the letter would stick out of the start cell
