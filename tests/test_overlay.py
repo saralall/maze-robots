@@ -20,17 +20,17 @@ def test_status_events_only_on_news() -> None:
     states: dict[int, str] = {}
     half: dict[int, bool] = {}
     msg = {"type": "status", "robot": 2, "state": "EXPLORE", "half_done": False}
-    assert overlay.message_event(msg, states, half) == "R2: EXPLORE"
+    assert overlay.message_event(msg, states, half) == "R2 exploring"
     assert overlay.message_event(msg, states, half) is None
     msg = {"type": "status", "robot": 2, "state": "WAIT_PARTNER", "half_done": True}
-    assert overlay.message_event(msg, states, half) == "R2: half done, WAIT_PARTNER"
+    assert overlay.message_event(msg, states, half) == "R2 half done, waiting"
     assert overlay.message_event(msg, states, half) is None
 
 
 def test_survivor_event() -> None:
     """A survivor report is always shown, with its position."""
     msg = {"type": "survivor", "robot": 1, "pos": [0.52, -1.1]}
-    assert overlay.message_event(msg, {}, {}) == "R1: survivor at (0.52, -1.10)"
+    assert overlay.message_event(msg, {}, {}) == "R1 survivor (0.52, -1.10)"
 
 
 def test_unknown_type_is_ignored() -> None:
@@ -54,9 +54,21 @@ def test_cell_of_is_inverse_of_cell_centre() -> None:
     assert overlay.cell_of(5, 7, 0.3, 0.14, -0.14) == (2, 3)
 
 
-def test_overlay_text() -> None:
-    """The overlay has time, states (unknown as ?), survivors, coverage and the events."""
-    text = overlay.overlay_text(12.34, {1: "EXPLORE"}, [1, 2], 1, 4, 37.6, ["  3.0 s R1: EXPLORE"])
-    assert text.splitlines() == [
-        "t =  12.3 s", "R1: EXPLORE", "R2: ?", "survivors reported: 1/4", "coverage: 38 %", "  3.0 s R1: EXPLORE",
+def test_overlay_lines() -> None:
+    """Time, each robot's route and state (unknown as ?) in its colour, survivors, coverage, events."""
+    lines = overlay.overlay_lines(12.34, {1: "EXPLORE"}, {1: "A->B", 2: "B->A"}, 1, 4, 37.6, ["  3.0 s R1 exploring"])
+    assert lines == [
+        ("t =  12.3 s", None),
+        ("R1 A->B: exploring", 1),
+        ("R2 B->A: ?", 2),
+        ("survivors 1/4, coverage 38 %", None),
+        ("  3.0 s R1 exploring", None),
     ]
+
+
+def test_every_state_has_a_short_word() -> None:
+    """Every scout state has an overlay word; an unknown state is shown as it is."""
+    from states import State  # pyright: ignore[reportMissingImports]  # controllers/scout is on the pytest path
+
+    assert set(overlay.STATE_WORDS) == {state.value for state in State}
+    assert overlay.state_word("NEW_STATE") == "NEW_STATE"

@@ -17,7 +17,7 @@ sys.path.append(str(ROOT / "controllers" / "supervisor_logger"))
 
 import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
 import overlay  # pyright: ignore[reportMissingImports]
-import supervisor_config  # pyright: ignore[reportMissingImports]
+import visuals  # noqa: F401  # pyright: ignore[reportMissingImports]  # capture.py draws the overlay with it
 
 # Close-up of one robot (to see the green body LED at a survivor report): the
 # camera stays this far south of the robot and this high above the floor, looking
@@ -55,31 +55,16 @@ def follow_view(robot_xy_m: tuple[float, float]) -> tuple[list[float], list[floa
     return [x_m, y_m - FOLLOW_BACK_M, FOLLOW_HEIGHT_M], [*axis, angle_rad]
 
 
-def worst_overlay_text() -> str:
-    """Return the longest overlay text a real run shows (end of a maze_c run).
+def worst_overlay_lines() -> list[tuple[str, int | None]]:
+    """Return the longest overlay a real run shows (end of a maze_c run).
 
     The overlay grows during a run, so checking its size and position at t = 1 s
-    with this text saves running the whole mission. Built with the supervisor's
+    with these lines saves running the whole mission. Built with the supervisor's
     own overlay module, so a change of the overlay shows up here too.
 
     Returns:
-        The label text.
+        (text, robot id or None) per line, as overlay.overlay_lines() gives them.
     """
-    events = [
-        "126.8 s R1: half done, WAIT_PARTNER",
-        "128.3 s R2: survivor at (-0.45, -0.75)",
-        "129.2 s R2: half done, DONE",
-    ]
-    return overlay.overlay_text(129.2, {1: "WAIT_PARTNER", 2: "DONE"}, [1, 2], 5, 5, 100.0, events)
-
-
-def worst_overlay_label() -> tuple:
-    """Return the Supervisor.setLabel() arguments that draw the worst-case overlay.
-
-    Uses the supervisor's own label settings, so the check shows the real size and place.
-
-    Returns:
-        (id, text, x, y, size, colour, transparency, font).
-    """
-    s = supervisor_config
-    return (s.LABEL_ID, worst_overlay_text(), s.LABEL_X, s.LABEL_Y, s.LABEL_SIZE, s.LABEL_COLOR, 0, s.LABEL_FONT)
+    events = ["128.3 s R2 survivor (-0.45, -0.75)", "129.2 s R2 half done, done"]
+    states = {1: "WAIT_PARTNER", 2: "AVOID_HAZARD"}  # the longest state words
+    return overlay.overlay_lines(129.2, states, {1: "A->B", 2: "B->A"}, 5, 5, 100.0, events)
