@@ -23,6 +23,7 @@ def test_routes_name_the_entrances() -> None:
     """Robot 1 drives from A to B and robot 2 from B to A; a robot alone returns to A."""
     assert visuals.routes([1, 2]) == {1: "A->B", 2: "B->A"}
     assert visuals.routes([1]) == {1: "A->A"}
+    assert visuals.routes([2]) == {2: "B->B"}  # robot 2 alone starts and ends at B
 
 
 def test_label_colour_is_the_trail_colour() -> None:

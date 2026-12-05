@@ -2,9 +2,9 @@
 
 Purpose: makes the demo video easy to follow. Everything here is for display
 only. The robots never receive anything from it; the trails and the green
-"found" balls have no boundingObject (IR and floor sensor rays pass through
-them) and are hidden from both robot cameras; the overlay is a 2D label in the
-main 3D view only. Nothing that is already in the world is changed.
+"found" balls have no boundingObject and are hidden from both robot cameras, and
+runs with them give the same robot logs as runs without them (identity checks
+of PRs #14 and #20); the overlay is a 2D label in the main 3D view only. Nothing that is already in the world is changed.
 
 Devices used: the supervisor's own radio receiver (channel 1, added by
 scripts/gen_maze.py) to hear the robots' messages. Every receiver gets its own
@@ -67,7 +67,8 @@ def routes(robot_ids: list[int]) -> dict[int, str]:
     """
     names = gen_maze.ENTRANCE_NAMES
     if len(robot_ids) == 1:
-        return {robot_ids[0]: f"{names[0]}->{names[0]}"}
+        r = robot_ids[0]
+        return {r: f"{names[r - 1]}->{names[r - 1]}"}
     return {r: f"{names[r - 1]}->{names[2 - r]}" for r in robot_ids}
 
 

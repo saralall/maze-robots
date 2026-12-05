@@ -19,8 +19,10 @@ VISUALS = True
 TRAIL_EVERY_N_STEPS = 10
 # The trail stops growing after this many points (300 s / 0.32 s = 938 points).
 TRAIL_MAX_POINTS = 1000
-# Drawn just above the floor; the trail has no boundingObject, so the IR and floor
-# sensor rays pass through it. It is also hidden from both robot cameras.
+# Drawn just above the floor as a 1-pixel line with no boundingObject, hidden from
+# both robot cameras. Runs with it give the same robot logs as runs without the
+# visuals. (A wider flat strip, tried instead, did change the runs, so the line
+# stays 1 pixel wide.)
 TRAIL_HEIGHT_M = 0.002
 # Robot 1 strong blue, robot 2 magenta, as RGB in 0..1: both stand out on the
 # wooden floor (amber was invisible on it) and from each other (blue and purple
