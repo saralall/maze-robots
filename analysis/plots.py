@@ -114,9 +114,12 @@ def grouped_bars(rows: list[dict[str, str]], metric: str, title: str, ylabel: st
                    error_kw={"ecolor": TEXT if values_on_bars else MUTED, "elinewidth": 1,
                              "capsize": 2.5 if values_on_bars else 2})
             for x, mean, std, n_ok, n_all in zip(xs, means, stds, oks, alls) if values_on_bars else ():
-                note = "" if n_ok == n_all else f"\n{n_ok}/{n_all} ok"  # a mean of the finished runs only
-                ax.text(x, mean + std + 3, f"{mean:.0f}\n±{std:.1f}{note}", ha="center", va="bottom",
-                        fontsize=5.5, color=TEXT)
+                # A mean of the finished runs only, so say how many finished (first line,
+                # so it never runs into the number or the error bar).
+                note = "" if n_ok == n_all else f"{n_ok}/{n_all} ok\n"
+                ax.text(x, mean + std + 3, f"{note}{mean:.0f}\n±{std:.1f}", ha="center", va="bottom",
+                        fontsize=5.5, color=TEXT, zorder=3,  # above the time-limit line
+                        bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.3})
     if limit is not None:
         if values_on_bars:
             ax.set_ylim(top=limit * 1.15)  # the printed values above bars near the limit need room
@@ -512,7 +515,8 @@ def main() -> int:
                 "noise level", "final position error (m)", "noise_final_error.png")
     odometry_charts()
     # Extended experiments on the realistic setups (noise level 1 + start offsets).
-    grouped_bars(rows, "time_s", "Mission time with noise level 1 and start offsets (mean ± std of 5 seeds)",
+    # T7R is left out for the same reason as T7 (each seed is another start delay).
+    grouped_bars(rows, "time_s", "Mission time with noise level 1 and start offsets (mean ± std of 5 seeds; no T7R)",
                  "seconds", "mission_time_realistic.png", limit=experiments.TIME_LIMIT_S,
                  setups=tuple(f"{s}R" for s in SETUPS), values_on_bars=True)
     gain_sweep_chart(rows)

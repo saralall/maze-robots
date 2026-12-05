@@ -38,7 +38,7 @@ START_POSES = {
 
 RUN_ID = "dev"  # shared with the supervisor's log, so the two can be joined (SPEC §8)
 SETUP = "dev"  # experiment setup T1..T7 (SPEC §11)
-SEED = 0  # random seed of the simulation (written to the log only)
+SEED = 0  # run seed: written to the log, and seeds the extra sensor noise and the radio message loss
 LAYOUT = ""  # layout name; empty means "the name of the open world file"
 # Radio cooperation on/off (T2 vs T3). Off: the robot sends nothing, ignores what
 # it receives and drives the full round trip back to its own start (SPEC §6).

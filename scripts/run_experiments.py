@@ -111,7 +111,7 @@ for _name, _factor in (("G05", 0.5), ("G20", 2.0)):
         "solo": False, "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"], "exploratory": True}
 SETUPS["SV"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True,
                 "supervisor_overrides": ["VARY_SURVIVORS=1"]}
-SETUPS["SO"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True,
+SETUPS["SO"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True, "start_offsets": True,
                 "supervisor_overrides": ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"]}
 for _level, _noise in NOISE_LEVELS.items():
     SETUPS[f"N{_level}"] = {
@@ -124,14 +124,15 @@ NOISY_OVERRIDES = [f"{k}={v}" for k, v in NOISE_LEVELS[1].items()]
 START_OFFSET_OVERRIDES = SETUPS["SO"]["supervisor_overrides"]
 for _name in ("T1", "T2", "T3", "T4", "T6", "T7", "T8"):
     SETUPS[f"{_name}R"] = {**SETUPS[_name], "overrides": [*SETUPS[_name]["overrides"], *NOISY_OVERRIDES],
-                           "supervisor_overrides": START_OFFSET_OVERRIDES, "noise_level": 1, "realistic": True}
+                           "supervisor_overrides": START_OFFSET_OVERRIDES, "noise_level": 1, "realistic": True,
+                           "start_offsets": True}
 T3R_OVERRIDES = SETUPS["T3R"]["overrides"]
 
 
 def _variant_of_t3r(extra: list[str]) -> dict:
     """Return an exploratory setup that is T3R plus the given scout overrides."""
     return {"solo": False, "overrides": [*T3R_OVERRIDES, *extra], "supervisor_overrides": START_OFFSET_OVERRIDES,
-            "noise_level": 1, "exploratory": True}
+            "noise_level": 1, "exploratory": True, "start_offsets": True}
 
 
 # Gain sweeps on T3R, one gain at a time (the other stays at x1; x1 is T3R itself).

@@ -354,7 +354,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "noise_level": run_experiments.SETUPS[setup].get("noise_level", 0),
         "heading_gain": run_experiments.setting(setup, "HEADING_GAIN_M_S_PER_RAD"),
         "radio_drop_rate": run_experiments.setting(setup, "RADIO_DROP_RATE"),
-        "start_offsets": "START_OFFSET_MAX_M=0.03" in run_experiments.SETUPS[setup].get("supervisor_overrides", []),
+        "start_offsets": bool(run_experiments.SETUPS[setup].get("start_offsets")),
     }
 
 
