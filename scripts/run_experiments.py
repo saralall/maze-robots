@@ -31,6 +31,13 @@ prints "FAIL (allowed)" and it does not change the exit code:
     SV          survivors moved sideways in their dead ends, at random per seed
     SO          robots start shifted (up to 3 cm) and turned (up to 0.1 rad) per seed
 SV and SO are done by the supervisor at t = 0 (supervisor_overrides).
+
+Realistic repeats and the sweeps built on them (noise level 1 + SO start offsets):
+    T1R..T8R    T1-T8 with noise level 1 and start offsets, so the seeds really
+                differ (verification; not in the default --setups)
+    K000..K800  P gain x0 .. x8 on T3R (T3R is x1)
+    H000..H200  compass heading (damping) gain x0 .. x2 on T3R
+    L25..L90    25 / 50 / 90 % of received radio messages dropped, on T3R
 Settings equal to T3 (V08, W110, G10, N0) are not run again: T3 is the reference.
 Setup names have no "-", because the run id is split on it.
 
@@ -110,6 +117,37 @@ for _level, _noise in NOISE_LEVELS.items():
     SETUPS[f"N{_level}"] = {
         "solo": False, "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
         "exploratory": True, "noise_level": _level}
+# Realistic repeats of T1-T8: noise level 1 plus the SO start offsets. Without them
+# the seeds change almost nothing (T3 spread < 0.1 s), so "5 runs" would really be
+# one run repeated; with them every seed is a genuinely different run.
+NOISY_OVERRIDES = [f"{k}={v}" for k, v in NOISE_LEVELS[1].items()]
+START_OFFSET_OVERRIDES = SETUPS["SO"]["supervisor_overrides"]
+for _name in ("T1", "T2", "T3", "T4", "T6", "T7", "T8"):
+    SETUPS[f"{_name}R"] = {**SETUPS[_name], "overrides": [*SETUPS[_name]["overrides"], *NOISY_OVERRIDES],
+                           "supervisor_overrides": START_OFFSET_OVERRIDES, "noise_level": 1, "realistic": True}
+T3R_OVERRIDES = SETUPS["T3R"]["overrides"]
+
+
+def _variant_of_t3r(extra: list[str]) -> dict:
+    """Return an exploratory setup that is T3R plus the given scout overrides."""
+    return {"solo": False, "overrides": [*T3R_OVERRIDES, *extra], "supervisor_overrides": START_OFFSET_OVERRIDES,
+            "noise_level": 1, "exploratory": True}
+
+
+# Gain sweeps on T3R, one gain at a time (the other stays at x1; x1 is T3R itself).
+# K = P gain on the IR error, H = compass heading (damping) gain. The name gives the
+# factor in hundredths: K025 = x0.25.
+GAIN_FACTORS = {"K": (0.0, 0.25, 0.5, 2.0, 4.0, 8.0), "H": (0.0, 0.5, 2.0)}
+GAIN_SETTINGS = {"K": "P_GAIN_M_S_PER_IR", "H": "HEADING_GAIN_M_S_PER_RAD"}
+for _prefix, _factors in GAIN_FACTORS.items():
+    for _factor in _factors:
+        _name = GAIN_SETTINGS[_prefix]
+        SETUPS[f"{_prefix}{round(_factor * 100):03d}"] = _variant_of_t3r(
+            [f"{_name}={getattr(scout_config, _name) * _factor:.6f}"])
+# Radio message loss on T3R: each received message is dropped with this probability
+# (L25 = 25 %). 0 % is T3R itself.
+for _percent in (25, 50, 90):
+    SETUPS[f"L{_percent}"] = _variant_of_t3r([f"RADIO_DROP_RATE={_percent / 100}"])
 # The supervisor stops logging at 300 s (SPEC §1); 299 s is the last full sample.
 SIM_SECONDS = 299.0
 POLL_INTERVAL_S = 1.0  # how often the logs are checked while Webots runs
@@ -310,7 +348,8 @@ def main(argv: list[str]) -> int:
     """
     parser = argparse.ArgumentParser(description="Run the scout experiments headless in Webots.")
     parser.add_argument("--layouts", nargs="+", default=list(LAYOUTS), choices=LAYOUTS)
-    parser.add_argument("--setups", nargs="+", default=[s for s in SETUPS if kind(s) == "verification"],
+    parser.add_argument("--setups", nargs="+",
+                        default=[s for s in SETUPS if kind(s) == "verification" and not SETUPS[s].get("realistic")],
                         choices=list(SETUPS), help="default: the verification setups T1-T8")
     parser.add_argument("--seeds", type=int, default=5, help="runs per setup and layout (seeds 1..N)")
     parser.add_argument("--first-seed", type=int, default=1, help="first seed (to add runs later)")

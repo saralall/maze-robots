@@ -3,6 +3,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import run_experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
@@ -68,3 +70,27 @@ def test_noise_levels_grow() -> None:
     for name in levels[1]:
         values = [levels[i][name] for i in sorted(levels)]
         assert 0 < values[0] and values == sorted(values)
+
+
+def test_realistic_setups_add_noise_and_start_offsets() -> None:
+    """T1R-T8R keep their base setup's behaviour and add noise level 1 and the SO offsets."""
+    spec = run_experiments.SETUPS["T8R"]
+    assert spec["robot_2_fail_at_s"] == 40.0
+    assert "START_OFFSET_MAX_M=0.03" in spec["supervisor_overrides"]
+    assert run_experiments.setting("T8R", "IR_NOISE_REL") == run_experiments.NOISE_LEVELS[1]["IR_NOISE_REL"]
+    assert run_experiments.kind("T3R") == "verification"
+    assert run_experiments.start_delay_s("T7R", 2) == 12.0
+    assert not run_experiments.SETUPS["T3"].get("supervisor_overrides")  # the base setup is unchanged
+
+
+def test_gain_and_radio_loss_sweeps_build_on_t3r() -> None:
+    """K/H change one gain by a factor of T3R; L sets the radio drop rate; all are experiments."""
+    default_p = run_experiments.scout_config.P_GAIN_M_S_PER_IR
+    default_h = run_experiments.scout_config.HEADING_GAIN_M_S_PER_RAD
+    assert run_experiments.setting("K025", "P_GAIN_M_S_PER_IR") == pytest.approx(default_p * 0.25)
+    assert run_experiments.setting("K025", "HEADING_GAIN_M_S_PER_RAD") == default_h
+    assert run_experiments.setting("H000", "HEADING_GAIN_M_S_PER_RAD") == 0.0
+    assert run_experiments.setting("L50", "RADIO_DROP_RATE") == 0.5
+    assert run_experiments.setting("T3R", "RADIO_DROP_RATE") == 0.0
+    assert run_experiments.setting("L50", "NOISE_ENC_STD_RAD") == run_experiments.NOISE_LEVELS[1]["NOISE_ENC_STD_RAD"]
+    assert all(run_experiments.kind(s) == "experiment" for s in ("K000", "K800", "H200", "L90"))
