@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
 
 import experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import plots  # pyright: ignore[reportMissingImports]
 
 gen_maze = experiments.gen_maze
 Cell = tuple[int, int]  # (row, col)
@@ -103,9 +104,7 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
             if char in (gen_maze.WALL_CHAR, gen_maze.HAZARD_CHAR):
                 colour = "#cfcfcf" if char == gen_maze.WALL_CHAR else "#555555"
                 ax.add_patch(Rectangle((cx - half, cy - half), 2 * half, 2 * half, color=colour, linewidth=0))
-    for i, cell in enumerate(entrances):
-        ex, ey = gen_maze.cell_center_m(layout, *cell)
-        ax.text(ex, ey, "AB"[i], ha="center", va="center", fontsize=11, fontweight="bold", color="#222222")
+    plots.mark_north_and_entrances(ax, layout)
     for i, cell in enumerate(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)):
         ax.plot(*gen_maze.survivor_position_m(layout, *cell), "o", color="#d62728", markersize=7,
                 markerfacecolor="none", label="true survivor" if i == 0 else None)

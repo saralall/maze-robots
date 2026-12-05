@@ -10,6 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
 
+ROOT = Path(__file__).resolve().parent.parent
+
 SMALL = """
 #####
 #S.R#
@@ -175,9 +177,9 @@ def test_exit_tile_and_sign_are_invisible_to_sensors() -> None:
     assert f"size {gen_maze.CELL_SIZE_M:.4f} {gen_maze.CELL_SIZE_M:.4f}" in world
 
 
-def test_exit_sign_is_left_out_without_a_wall_south_of_start() -> None:
-    """Without a wall south of S there is no sign, but the exit tile is still there."""
-    world = gen_maze.build_world(gen_maze.parse_layout(SMALL))
+def test_exit_sign_is_left_out_without_a_wall_north_of_start() -> None:
+    """Without a wall north of S there is no sign, but the exit tile is still there."""
+    world = gen_maze.build_world(gen_maze.parse_layout("#####\n#..R#\n#S.H#\n#####"))
     assert 'name "exit_sign_' not in world
     assert 'name "exit_tile_0"' in world
 
@@ -252,11 +254,11 @@ def test_exit_sign_is_left_out_of_narrow_mazes() -> None:
 
 
 def test_each_entrance_gets_its_own_sign_above_it() -> None:
-    """With two entrances far apart, each start cell has a sign on the wall just south of it."""
+    """With two entrances far apart, each start cell has a sign on the wall just north of it."""
     layout = gen_maze.parse_layout("#######\n#S...<#\n#######")
     world = gen_maze.build_world(layout)
     for index, col in ((0, 1), (1, 5)):
-        x_m, y_m = gen_maze.cell_center_m(layout, 2, col)
+        x_m, y_m = gen_maze.cell_center_m(layout, 0, col)
         sign = world.split(f'name "exit_sign_{index}"')[0].rsplit("Solid {", 1)[1]
         assert f"translation {x_m:.4f} {y_m:.4f}" in sign
 
@@ -313,3 +315,68 @@ def test_survivor_outside_a_dead_end_stays_in_the_cell_centre() -> None:
     """With two or more open neighbours there is no end wall, so the cylinder stays centred."""
     layout = gen_maze.parse_layout(SMALL)  # R at (1, 3) has the floor to its west and a hazard to its south
     assert gen_maze.survivor_position_m(layout, 1, 3) == pytest.approx(gen_maze.cell_center_m(layout, 1, 3))
+
+
+def test_signs_and_floor_letters_name_the_entrances() -> None:
+    """Entrance A (robot 1, S) and B (robot 2) get "EXIT A" / "EXIT B" and a floor letter."""
+    layout = gen_maze.parse_layout("#######\n#S...<#\n#######")
+    world = gen_maze.build_world(layout)
+    for index in (0, 1):
+        letter = world.split(f'name "entrance_letter_{index}"')[0].rsplit("Solid {", 1)[1]
+        assert "boundingObject" not in letter
+        x_m, y_m = gen_maze.cell_center_m(layout, 1, (1, 5)[index])
+        assert f"translation {x_m:.4f} {y_m:.4f}" in letter
+    # "EXIT A" has E 4 + X 2 + I 1 + T 2 + A 3 bars; "EXIT B" has B 6 instead of A 3.
+    signs = [world.split(f'name "exit_sign_{i}"')[0].rsplit("Solid {", 1)[1] for i in (0, 1)]
+    assert [sign.count("Pose {") for sign in signs] == [12, 15]
+
+
+def test_letter_bars_stay_inside_the_letter_box() -> None:
+    """Every bar of every sign letter ends inside the letter's width and height."""
+    w, h = gen_maze.LETTER_WIDTH_M, gen_maze.LETTER_HEIGHT_M
+    for letter in "EXITAB":
+        for x_m, up_m, length_m, _, angle_rad in gen_maze._letter_strokes(letter):
+            for end in (-1, 1):
+                end_x = x_m + end * length_m / 2 * math.cos(angle_rad)
+                end_up = up_m - end * length_m / 2 * math.sin(angle_rad)
+                assert abs(end_x) <= w / 2 + 1e-9, letter
+                assert abs(end_up) <= h / 2 + 1e-9, letter
+
+
+def test_sign_text_fits_on_the_sign() -> None:
+    """The text "EXIT A" (and B) is narrower than the board it stands on."""
+    for name in gen_maze.ENTRANCE_NAMES:
+        bars = gen_maze._sign_text_bars(f"EXIT {name}")
+        half_m = max(abs(x_m) + abs(math.cos(angle)) * length_m / 2 for x_m, _, length_m, _, angle in bars)
+        assert 2 * half_m < gen_maze.SIGN_WIDTH_M
+
+
+def test_floor_letter_is_left_out_of_narrow_mazes() -> None:
+    """At 12.5 cm cells the 20 cm floor letter would stick out of the start cell."""
+    layout_text = "#####\n#S.R#\n#####"
+    assert "entrance_letter_0" in gen_maze.build_world(gen_maze.parse_layout(layout_text))
+    assert "entrance_letter_" not in gen_maze.build_world(gen_maze.parse_layout(layout_text, cell_size_m=0.125))
+
+
+@pytest.mark.parametrize("name", ["maze_a", "maze_b", "maze_c"])
+def test_start_view_shows_the_whole_maze_and_leaves_the_overlay_strip(name: str) -> None:
+    """Every maze corner is inside the 16:9 view, and the left strip stays free for the overlay."""
+    layout = gen_maze.parse_layout((ROOT / "worlds" / "layouts" / f"{name}.txt").read_text(encoding="utf-8"))
+    camera = gen_maze.view_position(layout)
+    half_x_m = layout.n_cols * layout.cell_size_m / 2
+    half_y_m = layout.n_rows * layout.cell_size_m / 2
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = gen_maze._image_x_y((sx * half_x_m, sy * half_y_m, 0.0), camera)
+            assert -1 + 2 * gen_maze.VIEW_OVERLAY_STRIP < x < 1
+            assert -1 < y < 1
+
+
+def test_image_projection_centre_and_edges() -> None:
+    """A point straight ahead of the camera lands in the middle of the picture."""
+    camera = (0.0, -2.0 * math.cos(gen_maze.VIEW_PITCH_RAD), 2.0 * math.sin(gen_maze.VIEW_PITCH_RAD))
+    x, y = gen_maze._image_x_y((0.0, 0.0, 0.0), camera)
+    assert math.isclose(x, 0.0, abs_tol=1e-9)
+    assert math.isclose(y, 0.0, abs_tol=1e-9)
+    # East of the centre appears right of the middle (north up, east right).
+    assert gen_maze._image_x_y((0.5, 0.0, 0.0), camera)[0] > 0
