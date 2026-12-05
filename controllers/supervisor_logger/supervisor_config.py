@@ -19,27 +19,47 @@ VISUALS = True
 TRAIL_EVERY_N_STEPS = 10
 # The trail stops growing after this many points (300 s / 0.32 s = 938 points).
 TRAIL_MAX_POINTS = 1000
-# Drawn just above the floor; the trail has no boundingObject, so the IR and floor
-# sensor rays pass through it. It is also hidden from both robot cameras.
+# Drawn just above the floor as a 1-pixel line with no boundingObject, hidden from
+# both robot cameras. Runs with it give the same robot logs as runs without the
+# visuals. (A wider flat strip, tried instead, did change the runs, so the line
+# stays 1 pixel wide.)
 TRAIL_HEIGHT_M = 0.002
-# Robot 1 dark blue, robot 2 purple, as RGB in 0..1: both stand out on the wooden
-# floor (amber was invisible on it). Never red or orange: those would pass
-# the survivor colour test (red >= 2 x green and blue) if a camera ever saw them.
-TRAIL_COLORS = {1: (0.12, 0.37, 0.75), 2: (0.56, 0.17, 0.84)}
+# Robot 1 strong blue, robot 2 magenta, as RGB in 0..1: both stand out on the
+# wooden floor (amber was invisible on it) and from each other (blue and purple
+# were too alike). Never red or orange: those would pass the survivor colour test
+# (red >= 2 x green and blue) if a camera ever saw them; magenta does not.
+# The robot's overlay line has the same colour, so the overlay is the legend.
+TRAIL_COLORS = {1: (0.0, 0.3, 1.0), 2: (0.85, 0.0, 0.85)}
 
 # --- overlay -------------------------------------------------------------------
 # Redrawing the label every step slows the window; every 5 steps (0.16 s) still
 # looks live.
 LABEL_EVERY_N_STEPS = 5
-LABEL_ID = 0  # Supervisor label slot
+# A label has one colour, so every line is its own label: slots LABEL_ID ...
+# LABEL_ID + MAX_LINES - 1, and the panel behind them the next MAX_LINES slots.
+LABEL_ID = 0
 LABEL_X = 0.01  # left edge, as a fraction of the 3D view width
 # Top edge, as a fraction of the 3D view height. Webots puts the small camera
-# overlay in the top-left corner, so the text starts just below it.
-LABEL_Y = 0.08
-LABEL_SIZE = 0.07  # font size, as a fraction of the 3D view height
-LABEL_COLOR = 0x000000  # black reads well on the light floor and sky
+# overlay (a fixed number of pixels) in the top-left corner, so the text starts
+# below it even in a small window. The start
+# view (scripts/gen_maze.py) keeps the left quarter of the view free of the maze
+# for the text.
+LABEL_Y = 0.14
+LABEL_SIZE = 0.055  # font size, as a fraction of the 3D view height
+# Distance between two lines, as a fraction of the 3D view height. Webots draws a
+# line about half the font size high (measured in screenshots).
+LABEL_LINE_STEP = 0.027
+LABEL_COLOR = 0x000000  # black; robot lines use their trail colour instead
 LABEL_FONT = "Lucida Console"  # monospace, so the lines stay aligned
-RECENT_MESSAGES = 3  # radio events shown at the bottom of the overlay
+RECENT_MESSAGES = 2  # radio events shown at the bottom of the overlay
+# time + 2 robots + survivors/coverage + events
+MAX_LINES = 4 + RECENT_MESSAGES
+# A light panel behind the text keeps it readable on the dark sky, the light
+# arena and the black hazards alike: Webots labels have no background, so each
+# panel line is a label of full block characters, partly transparent (0 = opaque).
+PANEL_CHAR = "\u2588"
+PANEL_COLOR = 0xFFFFFF
+PANEL_TRANSPARENCY = 0.15
 
 # --- radio and survivors ---------------------------------------------------------
 # The scouts' channel (scout config RADIO_CHANNEL). The supervisor gets its own copy

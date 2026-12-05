@@ -2,9 +2,9 @@
 
 Purpose: makes the demo video easy to follow. Everything here is for display
 only. The robots never receive anything from it; the trails and the green
-"found" balls have no boundingObject (IR and floor sensor rays pass through
-them) and are hidden from both robot cameras; the overlay is a 2D label in the
-main 3D view only. Nothing that is already in the world is changed.
+"found" balls have no boundingObject and are hidden from both robot cameras, and
+runs with them give the same robot logs as runs without them (identity checks
+of PRs #14 and #20); the overlay is a 2D label in the main 3D view only. Nothing that is already in the world is changed.
 
 Devices used: the supervisor's own radio receiver (channel 1, added by
 scripts/gen_maze.py) to hear the robots' messages. Every receiver gets its own
@@ -42,6 +42,56 @@ def layout_file(world_name: str) -> Path:
 def _rgb(color: tuple[float, float, float]) -> str:
     """Format an RGB colour (0..1 each) as Webots text, e.g. "0.1 0.5 0.8"."""
     return " ".join(f"{c:.3f}" for c in color)
+
+
+def label_color(robot_id: int | None) -> int:
+    """Return the label colour (0xRRGGBB) of an overlay line: the robot's trail colour, or plain text.
+
+    Args:
+        robot_id: The robot whose line it is, or None for a plain line.
+
+    Returns:
+        The colour as an integer, as Supervisor.setLabel() wants it.
+    """
+    if robot_id is None:
+        return supervisor_config.LABEL_COLOR
+    red, green, blue = (round(255 * c) for c in supervisor_config.TRAIL_COLORS[robot_id])
+    return (red << 16) | (green << 8) | blue
+
+
+def routes(robot_ids: list[int]) -> dict[int, str]:
+    """Return each robot's route between the entrances for the overlay, e.g. {1: "A->B", 2: "B->A"}.
+
+    Robot 1 starts at entrance A and robot 2 at B (gen_maze.ENTRANCE_NAMES). Each
+    finishes at the other robot's entrance; a robot alone drives back to its own.
+    """
+    names = gen_maze.ENTRANCE_NAMES
+    if len(robot_ids) == 1:
+        r = robot_ids[0]
+        return {r: f"{names[r - 1]}->{names[r - 1]}"}
+    return {r: f"{names[r - 1]}->{names[2 - r]}" for r in robot_ids}
+
+
+def draw_overlay(supervisor, lines: list[tuple[str, int | None]]) -> None:
+    """Draw the overlay lines in the top-left corner of the 3D view, on a light panel.
+
+    Each line is its own label (a label has one colour), one LABEL_LINE_STEP below
+    the other. The panel is drawn first, as lines of block characters as wide as
+    the longest text line; unused slots are cleared, so lines that went away vanish.
+
+    Args:
+        supervisor: The Webots Supervisor.
+        lines: (text, robot id or None) per line, from overlay.overlay_lines().
+    """
+    s = supervisor_config
+    width = max((len(text) for text, _ in lines), default=0)
+    for i in range(s.MAX_LINES):
+        text, robot_id = lines[i] if i < len(lines) else ("", None)
+        y = s.LABEL_Y + i * s.LABEL_LINE_STEP
+        panel = s.PANEL_CHAR * (width + 1) if text else ""
+        supervisor.setLabel(s.LABEL_ID + s.MAX_LINES + i, panel, s.LABEL_X, y, s.LABEL_SIZE, s.PANEL_COLOR,
+                            s.PANEL_TRANSPARENCY, s.LABEL_FONT)
+        supervisor.setLabel(s.LABEL_ID + i, text, s.LABEL_X, y, s.LABEL_SIZE, label_color(robot_id), 0, s.LABEL_FONT)
 
 
 class Visuals:
@@ -123,10 +173,9 @@ class Visuals:
                 self.visited.add(overlay.cell_of(self.layout.n_rows, self.layout.n_cols,
                                                  self.layout.cell_size_m, x_m, y_m))
             coverage_pct = 100 * len(self.visited & self.drivable) / len(self.drivable)
-            text = overlay.overlay_text(t_s, self.states, list(self.robot_nodes), len(self.found),
-                                        len(self.survivor_xy), coverage_pct, self.events)
-            self.supervisor.setLabel(supervisor_config.LABEL_ID, text, supervisor_config.LABEL_X, supervisor_config.LABEL_Y, supervisor_config.LABEL_SIZE,
-                                     supervisor_config.LABEL_COLOR, 0.0, supervisor_config.LABEL_FONT)
+            lines = overlay.overlay_lines(t_s, self.states, routes(list(self.robot_nodes)), len(self.found),
+                                          len(self.survivor_xy), coverage_pct, self.events)
+            draw_overlay(self.supervisor, lines)
 
     def read_radio(self, t_s: float) -> None:
         """Read the robots' messages: note news for the overlay and mark reported survivors."""

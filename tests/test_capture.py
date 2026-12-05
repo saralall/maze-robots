@@ -56,14 +56,10 @@ def test_follow_view_aims_at_the_robot() -> None:
 
 
 def test_worst_overlay_is_the_end_of_a_full_run() -> None:
-    """The worst case shows every survivor, full coverage and three events."""
-    text = views.worst_overlay_text()
-    assert "5/5" in text
-    assert "WAIT_PARTNER" in text
-    assert len(text.splitlines()) == 8
-    label = views.worst_overlay_label()
-    assert label[1] == text
-    assert len(label) == 8  # id, text, x, y, size, colour, transparency, font
+    """The worst case shows every survivor, full coverage and as many events as the overlay keeps."""
+    lines = views.worst_overlay_lines()
+    assert len(lines) == views.visuals.supervisor_config.MAX_LINES
+    assert any("5/5" in text for text, _ in lines)
 
 
 def test_capture_world_moves_the_supervisor_label_away() -> None:

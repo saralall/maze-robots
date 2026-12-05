@@ -51,7 +51,7 @@ def main() -> None:
 
     while supervisor.step(time_step_ms) != -1 and pending:
         if worst:
-            supervisor.setLabel(*views.worst_overlay_label())
+            views.visuals.draw_overlay(supervisor, views.worst_overlay_lines())
         if followed is not None:
             x_m, y_m = followed.getPosition()[:2]
             pose = views.follow_view((x_m, y_m))
