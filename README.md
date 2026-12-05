@@ -340,6 +340,18 @@ Settings can be changed for one run with extra `controllerArgs` entries of the f
 - **Partner failure (T8) in the window:** add `"ROBOT_2_FAIL_AT_S=40"` as a second `controllerArgs` entry of `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
 - **The robot's camera view:** *Overlays → Camera Devices → camera* (per robot) shows what the survivor detection sees.
 
+### Screenshots (no window needed)
+
+`scripts/capture.py` runs a maze with the demo visuals on and saves images of the 3D view to `results/screens/<maze>/` (git-ignored). It renders on a virtual screen (`xvfb-run`, package `xorg-server-xvfb` or `xvfb`), on the CPU, so keep runs short:
+
+```bash
+uv run python scripts/capture.py --layouts maze_a maze_b maze_c --times 1 --worst-overlay  # framing + overlay, ~10 s per maze
+uv run python scripts/capture.py --layouts maze_c --times 25        # trails after 25 s of driving
+uv run python scripts/capture.py --layouts maze_a --times 9 --follow 1   # close-up of robot 1
+```
+
+`--worst-overlay` shows the longest overlay text of a real run (end of maze_c) already at t = 1 s. `--top 4` adds a straight-down view from 4 m, `--screen 1920x1080` makes full-size images for the report (default 1280x720, faster), `--window` uses the real display. The mazes run one after another; the run's logs are deleted afterwards.
+
 ### Experiments (headless)
 
 ```bash
@@ -363,6 +375,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── controllers/          # Robot programs, one folder per controller
 │   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
 │   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (SV, SO)
+│   ├── capture/          #   Screenshots of the 3D view (used by scripts/capture.py only)
 │   ├── motion_common/    #   Webots side of the motion test controllers
 │   ├── motion_test_30/ motion_test_12/  # Wall-following test controllers
 │   └── check_python/     #   Setup check: Python path + numpy status
@@ -372,6 +385,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── docs/                 # Experiment write-up, images
 ├── results/              # Summary CSVs and charts (raw per-run logs are git-ignored)
 ├── scripts/
+│   ├── capture.py        # Screenshots of a run with the demo visuals (virtual screen)
 │   ├── check_env.py      # Smoke-tests every Python package
 │   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
 │   ├── gen_dev_worlds.py # Regenerates the dev worlds (worlds/dev_*.wbt)
@@ -399,6 +413,7 @@ worlds/.*.jpg
 results/true_*.csv       # raw per-run logs; only summaries and charts are committed
 results/scout_*.csv
 results/survivors_*.csv
+results/screens/         # screenshots from scripts/capture.py
 ```
 
 ---
