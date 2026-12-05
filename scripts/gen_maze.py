@@ -668,13 +668,36 @@ def _exit_sign_node(layout: Layout, index: int, start_row: int, start_col: int) 
 """
 
 
+def view_rotation(yaw_rad: float, pitch_rad: float) -> tuple[tuple[float, float, float], float]:
+    """Return the Webots rotation (axis, angle) of a camera with a given yaw and pitch.
+
+    A Webots camera looks along its own x axis with z up. The view is a turn of
+    yaw_rad about the vertical z axis (0 = looking east, pi/2 = north), followed
+    by a tilt of pitch_rad about the camera's own sideways y axis (positive looks
+    down). Multiplying the two quaternions gives the combined rotation, and Webots
+    stores a rotation as a unit axis and an angle.
+
+    Args:
+        yaw_rad: Compass direction of the view in radians (0 = east, counter-clockwise).
+        pitch_rad: How far the view looks down in radians (0 = horizontal, pi/2 = straight down).
+
+    Returns:
+        ((x, y, z) unit axis, angle in radians).
+    """
+    w = math.cos(yaw_rad / 2) * math.cos(pitch_rad / 2)
+    axis = (
+        -math.sin(yaw_rad / 2) * math.sin(pitch_rad / 2),
+        math.cos(yaw_rad / 2) * math.sin(pitch_rad / 2),
+        math.sin(yaw_rad / 2) * math.cos(pitch_rad / 2),
+    )
+    norm = math.sqrt(sum(a * a for a in axis))
+    if norm == 0.0:
+        return (0.0, 0.0, 1.0), 0.0  # no rotation at all; any axis will do
+    return (axis[0] / norm, axis[1] / norm, axis[2] / norm), 2 * math.acos(w)
+
+
 def _viewpoint_node(layout: Layout) -> str:
     """Build the start camera view: from the north, looking south and down at the maze.
-
-    Webots stores an orientation as a rotation axis and angle. The view is a turn
-    of -90 degrees about the vertical z axis (to face south), followed by a tilt
-    of VIEW_PITCH_RAD about the camera's own sideways y axis (to look down).
-    Multiplying the two quaternions gives the combined rotation.
 
     Args:
         layout: The maze, used for its size.
@@ -683,18 +706,11 @@ def _viewpoint_node(layout: Layout) -> str:
         A Viewpoint node.
     """
     yaw_rad, pitch_rad = -math.pi / 2, VIEW_PITCH_RAD
-    w = math.cos(yaw_rad / 2) * math.cos(pitch_rad / 2)
-    axis = (
-        -math.sin(yaw_rad / 2) * math.sin(pitch_rad / 2),
-        math.cos(yaw_rad / 2) * math.sin(pitch_rad / 2),
-        math.sin(yaw_rad / 2) * math.cos(pitch_rad / 2),
-    )
-    norm = math.sqrt(sum(a * a for a in axis))
-    angle_rad = 2 * math.acos(w)
+    axis, angle_rad = view_rotation(yaw_rad, pitch_rad)
     # Step back from the maze centre against the viewing direction (south, down).
     distance_m = VIEW_DISTANCE_FACTOR * max(layout.n_cols, layout.n_rows) * layout.cell_size_m
     y_m, z_m = distance_m * math.cos(pitch_rad), distance_m * math.sin(pitch_rad)
-    orientation = " ".join(f"{a / norm:.6f}" for a in axis)
+    orientation = " ".join(f"{a:.6f}" for a in axis)
     return f"Viewpoint {{\n  orientation {orientation} {angle_rad:.6f}\n  position 0 {y_m:.4f} {z_m:.4f}\n}}\n"
 
 
