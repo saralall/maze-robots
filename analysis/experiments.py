@@ -41,7 +41,10 @@ Metrics (per run):
                          "experiment" (V*, W*, G*, N*: one setting of T3 varied).
     cruise_speed_m_s, right_target_ir, p_gain
                          the scout settings of the run (override or config default).
-    noise_level          extra sensor noise level (N1-N4; 0 = none).
+    noise_level          extra sensor noise level (N1-N4; 1 in the realistic setups; 0 = none).
+    heading_gain         compass heading (damping) gain in m/s per rad (H sweep).
+    radio_drop_rate      share of received radio messages dropped (L sweep; 0 = none).
+    start_offsets        True if the supervisor shifted the start poses (SO, *R, K, H, L).
 
 True positions are used here only, for judging; the robots never see them.
 Devices used: none. Pure Python.
@@ -82,7 +85,8 @@ SUMMARY_COLUMNS = (
     "seed", "n_robots", "n_survivors", "time_all_survivors_s", "time_full_coverage_s", "coverage_pct",
     "survivor_pos_error_m", "max_pose_error_m", "final_pose_error_m", "min_clearance_cm",
     "gap_mean_cm", "gap_std_cm", "robot2_delay_s", "wait_partner_s", "robot2_fail_s",
-    "kind", "cruise_speed_m_s", "right_target_ir", "p_gain", "noise_level",
+    "kind", "cruise_speed_m_s", "right_target_ir", "p_gain", "noise_level", "heading_gain", "radio_drop_rate",
+    "start_offsets",
 )
 
 Pose = tuple[float, float, float, float]  # t_s, x_m, y_m, heading_rad
@@ -348,6 +352,9 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "right_target_ir": run_experiments.setting(setup, "RIGHT_TARGET_IR"),
         "p_gain": run_experiments.setting(setup, "P_GAIN_M_S_PER_IR"),
         "noise_level": run_experiments.SETUPS[setup].get("noise_level", 0),
+        "heading_gain": run_experiments.setting(setup, "HEADING_GAIN_M_S_PER_RAD"),
+        "radio_drop_rate": run_experiments.setting(setup, "RADIO_DROP_RATE"),
+        "start_offsets": bool(run_experiments.SETUPS[setup].get("start_offsets")),
     }
 
 

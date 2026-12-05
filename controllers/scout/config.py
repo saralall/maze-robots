@@ -38,7 +38,7 @@ START_POSES = {
 
 RUN_ID = "dev"  # shared with the supervisor's log, so the two can be joined (SPEC §8)
 SETUP = "dev"  # experiment setup T1..T7 (SPEC §11)
-SEED = 0  # random seed of the simulation (written to the log only)
+SEED = 0  # run seed: written to the log, and seeds the extra sensor noise and the radio message loss
 LAYOUT = ""  # layout name; empty means "the name of the open world file"
 # Radio cooperation on/off (T2 vs T3). Off: the robot sends nothing, ignores what
 # it receives and drives the full round trip back to its own start (SPEC §6).
@@ -145,6 +145,10 @@ RECEIVER_NAME = "receiver"
 RADIO_CHANNEL = 1
 MESSAGE_VERSION = 1
 STATUS_PERIOD_S = 1.0  # a status message this often; the partner may miss single packets
+# Radio message loss (experiment E4, setups L25-L90): each message from the partner
+# is dropped on arrival with this probability, as if the packet had been lost.
+# 0 = no loss; then no random number is drawn, so default runs stay unchanged.
+RADIO_DROP_RATE = 0.0
 
 # Camera and LED (SPEC §5). led8 is the green body LED; the ring LEDs led0..led7
 # are red like the survivors, so the partner's camera could take them for one.

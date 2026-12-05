@@ -2,8 +2,15 @@
 
 All numbers come from `results/summary.csv` and `results/summary_by_setup.csv`, which are
 produced by the commands at the end of this file. The charts are in `results/charts/`.
-**Headless Webots runs (R2025a, fast mode, sensor noise on).** All three mazes were also
-run once in the Webots window and behaved the same.
+**Headless Webots runs (R2025a, fast mode).** All three mazes were also run once in the
+Webots window and behaved the same.
+
+**Main dataset: the realistic repeats T1R–T8R** (decided in the PR #22 review): T1–T8
+with extra sensor noise level 1 and random start offsets, so that the five seeds are
+genuinely different runs. The noise-free T1–T8 are kept as the reference: without
+extra noise the seed changes almost nothing (mission time spread < 0.1 s), so their
+"5 runs" are really one run repeated. The sections on T1–T8 below give the noise-free
+numbers; "Realistic repeats" shows that every conclusion holds with noise.
 
 ## Setup
 
@@ -25,9 +32,11 @@ run once in the Webots window and behaved the same.
   | T7 | 2 | on | P (PD) | Staggered start: robot 2 starts late, 6 s × run number (6–30 s) |
   | T8 | 2 | on | P (PD) | Partner fails mid-mission: robot 2 stops and goes silent at 40 s |
 
-- **Runs:** 5 seeds per setup and maze, so 105 runs in total. **Every run succeeded:**
-  every survivor was reported, every corridor cell was visited, every robot finished
-  before the 300 s limit, and there were no collisions and no hazard entries.
+- **Runs:** 5 seeds per setup and maze, 105 runs for T1–T8 and 105 for T1R–T8R.
+  **Every noise-free run succeeded:** every survivor was reported, every corridor cell
+  was visited, every robot finished before the 300 s limit, and there were no
+  collisions and no hazard entries. With noise, 104 of 105 succeeded (T8R maze_c seed 3
+  missed the time limit, see "Realistic repeats").
 - **Mission time counts only runs that finished.** A run that stops at the 300 s limit
   gets no mission time, so failures don't pull the means up.
 - **Measured from the logs:**
@@ -44,7 +53,14 @@ run once in the Webots window and behaved the same.
     reported and every corridor cell is visited. (The runner's PASS/FAIL line checks
     only the first two; the coverage comes from the true log in the analysis.)
     Collisions and hazard entries are counted separately and don't make a run fail
-    (SPEC: entering a hazard is a mistake, not a failure). All 105 runs had none.
+    (SPEC: entering a hazard is a mistake, not a failure). None of the 210 runs had any.
+  - **Which success the report uses: the team's.** Success needs every survivor to be
+    reported by *either* robot, because the mission is to find the survivors, not to
+    share them. The runner's PASS/FAIL line is stricter: it also requires *each* robot
+    to know every survivor (seen or received). The two differ only when radio messages
+    are lost (L25–L90: the summary counts 36/36 successes, the runner prints
+    `FAIL (allowed)` for 26 of 27). The report states the team definition and gives
+    "survivors known by both robots" as a separate measure of sharing.
   - `survivors_found` in a scout log counts the survivors a robot *knows*: the ones it
     saw plus the ones it received by radio. The `source` column of
     `survivors_*.csv` tells them apart.
@@ -56,7 +72,8 @@ Setups T1–T8 check that the design works and compare its parts (summary column
 
 ### Mission time, survivors and coverage (T1, T2, T3)
 
-Mean of 5 runs, in seconds. The standard deviations are below 0.1 s, so they are not shown.
+Mean of 5 noise-free runs, in seconds. Their standard deviations are below 0.1 s, so they
+are not shown (with noise they are 0.2–0.7 s, see "Realistic repeats").
 
 | Maze | Setup | Mission time | All survivors reported | Full coverage | Total distance (m) |
 |---|---|---|---|---|---|
@@ -210,25 +227,52 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
 - **Survivor positions:** reported positions are on average 2.4 cm from the true
   cylinder position.
 
-### Repeatability
+### Realistic repeats (T1R–T8R): the main dataset
 
-- All 5 seeds give practically the same result: standard deviation of the mission time
-  ≤ 0.07 s, and of the hugging gap ≤ 0.01 cm.
-- The seed only changes the sensor noise, and the controller filters it out (moving
-  average of the IR readings, 3-reading hazard confirmation, compass-based turns).
-- So the variation between runs comes from the mazes and the setups, not from chance.
-- A limitation to state in the report: survivor positions and start poses were not
-  varied in T1–T8. T6 and T7 add variation of a different kind (a failed partner and a
-  late start); in T7 the five runs differ on purpose, one start delay each. The
-  experiments SV and SO vary the survivor placement and the start pose (below).
+Chart: `mission_time_realistic.png` (mean ± std printed on the bars; T7R is left out, as
+T7, because each seed is another start delay). Mission time in seconds, mean ± std of 5
+seeds (finished runs only), with noise level 1 and start offsets of up to 3 cm and 0.1 rad:
+
+| Maze | T1R | T2R | T3R | T4R | T6R | T8R |
+|---|---|---|---|---|---|---|
+| maze_a | 175.1 ± 0.2 | 175.2 ± 0.3 | 94.5 ± 0.6 | 105.4 ± 0.4 | 205.0 ± 0.2 | 215.3 ± 0.4 |
+| maze_b | 229.8 ± 0.4 | 229.9 ± 0.4 | 119.5 ± 0.3 | 127.5 ± 0.6 | 260.1 ± 0.3 | 270.3 ± 0.6 |
+| maze_c | 251.3 ± 0.7 | 251.4 ± 0.4 | 130.1 ± 0.5 | 143.4 ± 2.6 | 281.0 ± 0.4 | 292.5 ± 0.3 (4/5) |
+
+- **104 of 105 runs succeed.** Every mean is 0.4–3 s above the noise-free one, and the
+  spread between seeds is now real but small (0.2–0.7 s; 2.6 s for bang-bang on maze_c,
+  which reacts more to noise).
+- **Every conclusion of T1–T8 holds:** the radio rule still halves the mission time
+  (maze_a 175 → 94 s), a second robot without radio still halves the search time but not
+  the mission time, P control is still faster and steadier than bang-bang (gap std
+  0.1 vs 0.6 cm), and T6 = T1 + 30 s still holds.
+- **The one failure confirms the thin margin of T8 in maze_c:** with robot 2 broken down
+  at 40 s, robot 1 must wait 30 s and drive both halves. Without noise that ended at
+  291 s; with noise one seed of five ended past the 300 s limit.
+- **Why the spread stays small:** the controller filters the noise (moving average of
+  the IR readings, 3-reading hazard confirmation, compass-based turns), and a start
+  offset is corrected as soon as the robot finds the wall. The variation between runs
+  comes from the mazes and the setups, not from chance.
+- **Limitation:** survivor positions are not varied in T1R–T8R; the experiment SV
+  (below) does that, and shows the main weakness of the design.
 
 ## Experiments
 
 Each experiment changes one setting of T3 (two robots, radio) and keeps everything
 else. A failure here is a result, not a bug (summary column `kind` = `experiment`).
-Settings equal to T3 are not run again; T3 is the reference point in every chart.
+Settings equal to T3 are not run again; T3 is the reference point in every chart. The
+newer experiments (gain sweeps K/H, radio loss L) change one setting of T3R instead,
+so they include the noise and the start offsets; T3R is their reference.
 Without extra noise the runs are deterministic, so the sweeps use 2 seeds. The noise
 test uses 5, because there the seed changes the noise.
+
+**Seeds in the sweeps (note for the report).** Sweeps use 2 seeds: in the realistic
+repeats T1R–T8R (noise level 1 + start offsets) the spread between seeds was 0.2–0.7 s
+(2.6 s for bang-bang on maze_c), far smaller than the effects the sweeps measure. Near a
+pass/fail boundary we use 3–5 seeds, because there the outcome itself can change with
+the seed (T8R maze_c: 1 of 5 runs missed the 300 s limit). No reported result rests on a
+single run: a new sweep starts with 1 seed only to find where the behaviour changes, and
+the values around that point are then run with more seeds.
 
 ### Cruise speed (V06–V16)
 
@@ -260,8 +304,56 @@ Charts: `setpoint_gap.png`, `gain_gap_std.png`.
   2.7 / 2.4 / 2.2 cm. Both ends make the gap less steady (std about 0.2 cm instead of
   0.11), and 125 brings the robot to 1.8 cm from a wall. Mission time doesn't change
   (within 0.1 s), so 110 is a good choice.
-- **The P gain hardly matters in this range:** half or double the gain changes the gap
-  std by at most 0.02 cm. The compass damping term (the "D" part) does most of the work.
+- **The P gain hardly matters between half and double:** the gap std changes by at most
+  0.02 cm. The full sweep below (0× to 8×) and the damping sweep show why.
+
+### Controller gains: P gain and damping (K000–K800, H000–H200; maze_b, with noise)
+
+Chart: `gain_sweep.png`. One gain is changed at a time (the other stays at 1×), on T3R
+(noise level 1 + start offsets), 3 seeds each:
+
+| Gain factor | 0× | 0.25× | 0.5× | 1× (T3R) | 2× | 4× | 8× |
+|---|---|---|---|---|---|---|---|
+| P gain: success | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
+| P gain: gap std (cm) | 0.18 | 0.12 | 0.11 | 0.10 | 0.11 | 0.13 | 0.19 |
+| Damping: success | 0/3 | – | 3/3 | 3/3 | 3/3 | – | – |
+| Damping: gap std (cm) | 0.61 | – | 0.15 | 0.10 | 0.16 | – | – |
+
+- **Without damping the wall following fails:** with the compass heading gain at 0, the
+  robots lose the wall, cover only 82 % of the maze and no run finishes.
+- **Without the P term it still works:** with the P gain at 0, every run succeeds; the
+  gap is only less steady (std 0.18 instead of 0.10 cm) and the robot comes to 1.8 cm
+  from a wall instead of 2.1 cm.
+- **So the compass damping does most of the work and the P term trims the gap.** The
+  heading term keeps the robot parallel to the wall; the IR error then only has to
+  correct a slow drift. Large P gains (4×, 8×) start to oscillate (larger and more
+  varied gap std) but never fail in this range. No collisions in any run.
+- Mission time stays at 119–123 s whenever the run succeeds.
+
+### Radio message loss (L25, L50, L90; with noise)
+
+Chart: `radio_loss.png`. Each message from the partner is dropped on arrival with the
+given probability (`RADIO_DROP_RATE`, own random generator seeded per run and robot), on
+T3R, 3 mazes × 3 seeds. The message format is unchanged.
+
+| Dropped | 0 % (T3R) | 25 % | 50 % | 90 % |
+|---|---|---|---|---|
+| Success (team, of 9) | 9 | 9 | 9 | 9 |
+| Mission time maze_b (s) | 119.5 | 120.6 | 121.6 | 130.1 |
+| Wait timeout fired | 0 | 0 | 0 | 0 |
+| Survivors known by both robots | 100 % | 78–83 % | 53–67 % | 33–42 % |
+
+- **The "half done" stop rule is robust to loss:** the status message, which carries the
+  flag, is repeated every second (`STATUS_PERIOD_S`), so even at 90 % loss it arrives
+  within a few seconds. The 30 s wait timeout never fired, and mission time grows by at
+  most 9 % (maze_b at 90 %).
+- **Survivor sharing is not:** a survivor message is sent only once. A lost one is never
+  repeated, so at 90 % loss both robots know only a third of the survivors. The team
+  still reports every survivor (each robot reports its own), so the mission succeeds by
+  the team definition, but a robot can't rely on its partner's list.
+- **For the report:** name this as a weakness. A fix would be to repeat the known
+  survivors in the status message; that changes the message content (SPEC §8 contract),
+  so it is future work unless the team decides otherwise.
 
 ### Sensor noise (N1–N4)
 
@@ -364,4 +456,8 @@ uv run python scripts/run_experiments.py --setups N1 N2 N3 N4 --seeds 5
 uv run python scripts/run_experiments.py --setups V06 V10 V12 V14 V16 --seeds 2
 uv run python scripts/run_experiments.py --setups W095 W125 G05 G20 --layouts maze_a maze_c --seeds 2
 uv run python scripts/run_experiments.py --setups SV SO --seeds 5
+# extended experiments on the realistic setups (noise level 1 + start offsets, about 20 min with 6 workers, the default):
+uv run python scripts/run_experiments.py --setups T1R T2R T3R T4R T6R T7R T8R --seeds 5
+uv run python scripts/run_experiments.py --layouts maze_b --setups K000 K025 K050 K200 K400 K800 H000 H050 H200 --seeds 3
+uv run python scripts/run_experiments.py --setups L25 L50 L90 --seeds 3
 ```

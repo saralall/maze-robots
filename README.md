@@ -357,15 +357,17 @@ uv run python scripts/capture.py --layouts maze_a --times 9 --follow 1   # close
 ### Experiments (headless)
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # T1-T8 on all mazes, about 30 min
+uv run python scripts/run_experiments.py --seeds 5   # T1-T8 on all mazes, about 15 min
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
 ```
 
-The experiments that vary one setting of T3 (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`, survivor placement `SV`, start offset `SO`) are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
+The experiments that vary one setting of T3 (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`, survivor placement `SV`, start offset `SO`, gain sweeps `K*`/`H*`, radio loss `L*`) and the realistic repeats `T1R`–`T8R` are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
 
-The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8 only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on. Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
+The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8 only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
+
+**Parallel runs.** Each headless Webots still connects to the desktop's display to draw the robot cameras. The default is 6 runs in parallel (fewer on small machines); 15 crashed the desktop's X server (Xwayland). `--xvfb` gives the batch its own virtual display instead: it never touches the desktop and allows more workers (`--workers N`), with identical results, but the cameras are then drawn by the CPU and runs are about 2.5 times slower. Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
 
 ---
 

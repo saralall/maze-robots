@@ -13,6 +13,9 @@ Types and their extra fields:
 Survivors from both robots are merged without duplicates: a sighting near a
 known survivor is the same survivor (is_new_survivor).
 
+For the message-loss experiment, received messages can be dropped at random
+(config.RADIO_DROP_RATE, see keep_message()). The format itself never changes.
+
 Devices: the e-puck radio emitter and receiver. They are passed in by
 `scout.py` through `init()`, so this module never imports Webots and its
 encoding functions can be tested with pytest.
@@ -20,6 +23,7 @@ encoding functions can be tested with pytest.
 
 import json
 import math
+import random
 from typing import TYPE_CHECKING
 
 import config
@@ -33,6 +37,7 @@ MESSAGE_TYPES = ("survivor", "hazard", "status")
 _emitter: "Emitter | None" = None
 _receiver: "Receiver | None" = None
 _robot_id = 0
+_drop_rng = random.Random(0)  # replaced in init(); used only when RADIO_DROP_RATE > 0
 
 
 def make_message(msg_type: str, robot_id: int, t: float, **fields: object) -> dict:
@@ -103,6 +108,20 @@ def is_new_survivor(pos: tuple[float, float], known: list[tuple[float, float]], 
     return all(math.dist(pos, other) > radius_m for other in known)
 
 
+def keep_message(rng: random.Random, drop_rate: float) -> bool:
+    """Decide whether a received message survives the simulated packet loss.
+
+    Args:
+        rng: Random generator of this robot's radio (seeded per run and robot).
+        drop_rate: Probability (0..1) that a message is lost.
+
+    Returns:
+        True if the message is kept. With drop_rate <= 0 no random number is
+        drawn, so runs without loss behave exactly as before the setting existed.
+    """
+    return drop_rate <= 0 or rng.random() >= drop_rate
+
+
 def init(emitter: "Emitter", receiver: "Receiver", robot_id: int, time_step_ms: int) -> None:
     """Set up the radio. Call once before send() or receive_all().
 
@@ -113,10 +132,13 @@ def init(emitter: "Emitter", receiver: "Receiver", robot_id: int, time_step_ms: 
         time_step_ms: Simulation time step in milliseconds; the receiver is
             sampled at this rate.
     """
-    global _emitter, _receiver, _robot_id
+    global _emitter, _receiver, _robot_id, _drop_rng
     _emitter = emitter
     _receiver = receiver
     _robot_id = robot_id
+    # Its own generator (not the sensor-noise one in sensing.py), so message loss
+    # never shifts the noise draws; seeded by run seed and robot id for repeatable runs.
+    _drop_rng = random.Random(f"radio-{config.SEED}-{robot_id}")
     emitter.setChannel(config.RADIO_CHANNEL)
     receiver.setChannel(config.RADIO_CHANNEL)
     receiver.enable(time_step_ms)
@@ -133,7 +155,8 @@ def receive_all() -> list[dict]:
     """Return all valid messages from the other robot received since last call.
 
     Messages from this robot itself are skipped; broken or unknown messages
-    are dropped (see decode()).
+    are dropped (see decode()), and so is a share of the partner's messages
+    when config.RADIO_DROP_RATE > 0 (simulated packet loss).
     """
     if _receiver is None:
         raise RuntimeError("comms.init() must be called before receive_all()")
@@ -141,6 +164,6 @@ def receive_all() -> list[dict]:
     while _receiver.getQueueLength() > 0:
         msg = decode(_receiver.getString())
         _receiver.nextPacket()
-        if msg is not None and msg.get("robot") != _robot_id:
+        if msg is not None and msg.get("robot") != _robot_id and keep_message(_drop_rng, config.RADIO_DROP_RATE):
             messages.append(msg)
     return messages
