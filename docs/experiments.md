@@ -364,4 +364,8 @@ uv run python scripts/run_experiments.py --setups N1 N2 N3 N4 --seeds 5
 uv run python scripts/run_experiments.py --setups V06 V10 V12 V14 V16 --seeds 2
 uv run python scripts/run_experiments.py --setups W095 W125 G05 G20 --layouts maze_a maze_c --seeds 2
 uv run python scripts/run_experiments.py --setups SV SO --seeds 5
+# extended experiments on the realistic setups (noise level 1 + start offsets, about 20 min with 6 workers):
+uv run python scripts/run_experiments.py --setups T1R T2R T3R T4R T6R T7R T8R --seeds 5 --workers 6
+uv run python scripts/run_experiments.py --layouts maze_b --setups K000 K025 K050 K200 K400 K800 H000 H050 H200 --seeds 3 --workers 6
+uv run python scripts/run_experiments.py --setups L25 L50 L90 --seeds 3 --workers 6
 ```
