@@ -342,7 +342,7 @@ Settings can be changed for one run with extra `controllerArgs` entries of the f
 
 ### Screenshots (no window needed)
 
-`scripts/capture.py` runs a maze with the demo visuals on and saves images of the 3D view to `results/screens/<maze>/` (git-ignored). It renders on a virtual screen (`xvfb-run`, package `xorg-server-xvfb` or `xvfb`), on the CPU, so keep runs short:
+`scripts/capture.py` runs a maze with the demo visuals on and saves images of the 3D view to `results/screens/<maze>/` (git-ignored). It renders on a virtual screen (`xvfb-run`; package `xorg-server-xvfb` on Arch, `xorg-x11-server-Xvfb` on Fedora, `xvfb` on Debian/Ubuntu), on the CPU, so keep runs short:
 
 ```bash
 uv run python scripts/capture.py --layouts maze_a maze_b maze_c --times 1 --worst-overlay  # framing + overlay, ~10 s per maze
@@ -350,7 +350,9 @@ uv run python scripts/capture.py --layouts maze_c --times 25        # trails aft
 uv run python scripts/capture.py --layouts maze_a --times 9 --follow 1   # close-up of robot 1
 ```
 
-`--worst-overlay` shows the longest overlay text of a real run (end of maze_c) already at t = 1 s. `--top 4` adds a straight-down view from 4 m, `--screen 1920x1080` makes full-size images for the report (default 1280x720, faster), `--window` uses the real display. The mazes run one after another; the run's logs are deleted afterwards.
+`--worst-overlay` shows the longest overlay text of a real run (end of maze_c) already at t = 1 s. `--top 4` adds a straight-down view from 4 m, `--window` uses the real display. The mazes run one after another; the run's logs are deleted afterwards. The script exits with code 1 if a maze gave no images (rerun with `--window` to see Webots' errors).
+
+**Image size.** The images are as large as Webots' 3D view, and Webots reuses the window layout it saved last time (`~/.config/Cyberbotics/Webots-R2025a.conf`), side panels included. `--screen` (default 1280x720) only sets the virtual screen, which must be at least that large. For large report images: open Webots once, maximise the window, close the scene tree, text editor and console, then quit; later captures use that layout.
 
 ### Experiments (headless)
 

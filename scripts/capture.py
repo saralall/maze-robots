@@ -137,14 +137,25 @@ def main(argv: list[str]) -> int:
                         help="also save a straight-down view from this height (0 = none)")
     parser.add_argument("--follow", type=int, default=0, choices=[0, 1, 2], help="close-up of this robot")
     parser.add_argument("--worst-overlay", action="store_true", help="show the longest real overlay text")
-    parser.add_argument("--screen", default="1280x720", help="virtual screen size (default 1280x720; "
-                        "1920x1080 for final report images)")
+    # The image size is the size of Webots' 3D view, which comes from the window layout
+    # Webots saved last time (its side panels included), not from the screen size.
+    parser.add_argument("--screen", default="1280x720", help="virtual screen size (default 1280x720); "
+                        "must be at least as large as the saved Webots window")
     parser.add_argument("--window", action="store_true", help="use the real display instead of xvfb-run")
     parser.add_argument("--out", type=Path, default=SCREENS_DIR, help="output folder (default results/screens)")
     args = parser.parse_args(argv)
+    missing = []
     for layout in args.layouts:  # one after another, never in parallel
         out_dir = capture(layout, args)
-        print(f"{layout}: {', '.join(sorted(p.name for p in out_dir.glob('*.jpg'))) or 'no images'} in {out_dir}")
+        images = sorted(p.name for p in out_dir.glob("*.jpg"))
+        print(f"{layout}: {', '.join(images) or 'no images'} in {out_dir}")
+        if not images:
+            missing.append(layout)
+    # Webots' own output is hidden, so a failed run only shows as missing images:
+    # a non-zero exit code makes that visible to scripts and to the user.
+    if missing:
+        print(f"no images for {', '.join(missing)}: run with --window to see Webots' errors", file=sys.stderr)
+        return 1
     return 0
 
 
