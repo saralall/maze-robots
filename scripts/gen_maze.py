@@ -10,7 +10,7 @@ supervisor_logger controller. This script is an offline tool and never runs
 inside Webots.
 
 Looks: a light parquet floor, light plaster walls, pale green start/exit tiles
-and a green "EXIT" sign. The colours are limited by the sensors; see the
+with a large floor letter (A or B) and a green "EXIT A" / "EXIT B" sign. The colours are limited by the sensors; see the
 "Looks" constants below for the reasons.
 
 Layout characters (one character = one square cell, CELL_SIZE_M wide by default;
@@ -97,28 +97,53 @@ ROBOT_START_Z_M = 0.0
 FLOOR_PARQUET_TYPE = "light strip"
 FLOOR_TEXTURE_SIZE_M = 0.5
 WALL_COLOR = (0.85, 0.82, 0.76)  # light warm plaster
-# Start/exit tile under the robots: pale green, purely visual. It has no bounding
-# object, so the floor sensors' rays pass through it and still see the floor.
+# Start/exit tile under the robots: pale green, purely visual, with no bounding
+# object. The robots start and finish on it in every run, so it does not disturb
+# the floor sensors in practice (unlike a flat trail strip that was tried).
 EXIT_TILE_COLOR = (0.7, 0.9, 0.7)
 EXIT_TILE_HEIGHT_M = 0.0005  # just above the floor, so it does not flicker with it
-# "EXIT" sign standing on the wall just south of each start cell (one per entrance). It is above the
-# IR sensors' reach (they look sideways at about 2 cm height) and has no bounding
-# object, so the robots cannot detect it or bump into it.
+# The entrances are called A (robot 1's start, S) and B (robot 2's start).
+ENTRANCE_NAMES = "AB"
+# "EXIT A" / "EXIT B" sign standing on the wall just north of each start cell, facing
+# south towards the start view, so it hides nothing of the start cell. It is above
+# the IR sensors' reach (they look sideways at about 2 cm height) and has no
+# bounding object, so the robots cannot bump into it. Runs with the signs gave the
+# same robot logs as runs without them (identity check of PR #19).
 SIGN_WIDTH_M = 0.3
 SIGN_HEIGHT_M = 0.12
 SIGN_THICKNESS_M = 0.01
 SIGN_COLOR = (0.0, 0.55, 0.25)  # emergency-exit green
 LETTER_COLOR = (1.0, 1.0, 1.0)
-LETTER_WIDTH_M = 0.05
+LETTER_WIDTH_M = 0.04
 LETTER_HEIGHT_M = 0.08
 LETTER_STROKE_M = 0.012
-LETTER_GAP_M = 0.02
+LETTER_GAP_M = 0.015
+LETTER_SPACE_M = 0.02  # width of the space between "EXIT" and the entrance letter
 # Letters are this much thicker than the board, so they stick out on both faces.
 LETTER_EXTRA_DEPTH_M = 0.004
-# Start view: from the north, looking south and down at the whole maze, so the
-# exit sign (which faces into the maze, i.e. north) is readable in screenshots.
+# Large entrance letter lying on the start tile, readable from above (north up).
+# Visual only, like the tile: no bounding object, and dark green (not black like a
+# hazard, not red like a survivor), so neither sensor should mistake it. A missing
+# bounding object alone is no guarantee (a flat trail strip without one still
+# changed the robots' runs), but runs with these letters gave the same robot logs as
+# runs without them (identity check of PR #19).
+FLOOR_LETTER_HEIGHT_M = 0.2  # letter size along north-south
+FLOOR_LETTER_WIDTH_M = 0.13
+FLOOR_LETTER_STROKE_M = 0.03
+FLOOR_LETTER_THICKNESS_M = 0.001
+# Start view: from the south, looking north and down at the whole maze, so north is
+# up and east is right, as in the layout files and the charts.
 VIEW_PITCH_RAD = 0.95  # how far the view looks down; 0 is horizontal
-VIEW_DISTANCE_FACTOR = 1.35  # camera distance from the maze centre / maze size
+# The view must show the whole maze in the Webots window. Webots' Viewpoint has a
+# horizontal field of view of 0.785 rad by default; the 3D view of a Full HD
+# window is about 16:9.
+VIEW_FIELD_OF_VIEW_RAD = 0.785
+VIEW_ASPECT = 16 / 9
+# Share of the view width kept free on the left for the overlay text, and the
+# margin left around the maze, both as fractions of the half-width or half-height.
+VIEW_OVERLAY_STRIP = 0.25
+VIEW_MARGIN = 0.05
+VIEW_STEP_M = 0.01  # the camera steps back by this much until the maze fits
 
 WALL_CHAR = "#"
 FLOOR_CHAR = "."
@@ -527,7 +552,7 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
 
     Returns:
         A Solid node with a flat black box that fills the whole cell. It keeps a
-        bounding object, because the floor sensors only detect bounding objects.
+        bounding object, so the floor sensors are sure to detect it.
     """
     x_m, y_m = cell_center_m(layout, row, col)
     size = f"{layout.cell_size_m:.4f} {layout.cell_size_m:.4f} {HAZARD_THICKNESS_M:.4f}"
@@ -580,7 +605,8 @@ def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
         col: Start cell column.
 
     Returns:
-        A Solid node without a bounding object (visual only, invisible to sensors).
+        A Solid node without a bounding object (visual only; tested not to change
+        the robots' runs).
     """
     x_m, y_m = cell_center_m(layout, row, col)
     size_m = (layout.cell_size_m, layout.cell_size_m, EXIT_TILE_HEIGHT_M)
@@ -594,76 +620,147 @@ def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
 """
 
 
-def _letter_strokes(letter: str) -> list[tuple[float, float, float, float, float]]:
-    """Describe one sign letter as a few straight bars.
+def _letter_strokes(
+    letter: str, w: float = LETTER_WIDTH_M, h: float = LETTER_HEIGHT_M, s: float = LETTER_STROKE_M
+) -> list[tuple[float, float, float, float, float]]:
+    """Describe one letter as a few straight bars.
 
     Webots has no text node, so each letter is drawn from thin boxes.
 
     Args:
-        letter: One of "E", "X", "I", "T".
+        letter: One of "E", "X", "I", "T", "A", "B".
+        w: Letter width in metres.
+        h: Letter height in metres.
+        s: Bar (stroke) thickness in metres.
 
     Returns:
-        One (centre_x_m, centre_z_m, width_m, height_m, angle_rad) tuple per bar,
-        relative to the letter's centre; angle tilts the bar within the sign.
+        One (centre_x_m, centre_up_m, length_m, thickness_m, angle_rad) tuple per
+        bar, relative to the letter's centre, with x to the reader's right and "up"
+        to the top of the letter. A bar lies along x before it is turned by
+        angle_rad clockwise (as the reader sees it).
     """
-    w, h, s = LETTER_WIDTH_M, LETTER_HEIGHT_M, LETTER_STROKE_M
-    top, bottom, left = h / 2 - s / 2, -h / 2 + s / 2, -w / 2 + s / 2
+    top, bottom, left, right = h / 2 - s / 2, -h / 2 + s / 2, -w / 2 + s / 2, w / 2 - s / 2
+    upright = -math.pi / 2  # a bar turned a quarter turn clockwise stands upright
     # The two bars of the X run corner to corner of the letter box.
     diagonal, slope = math.hypot(w, h) - s, math.atan2(h, w)
+    # The legs of the A run from the bottom corners to the top middle.
+    leg, leg_slope = math.hypot(w / 2, h) - s / 2, math.atan2(h, w / 2)
+    # The B is a block letter: a full bar on the left, three cross bars, and two
+    # short bars on the right with notched corners, so it reads as B and not as 8.
+    half = (h - 3 * s) / 2  # height of each of the B's two openings
     strokes = {
-        "E": [(left, 0.0, s, h, 0.0), (0.0, top, w, s, 0.0), (0.0, 0.0, w, s, 0.0), (0.0, bottom, w, s, 0.0)],
+        "E": [(left, 0.0, h, s, upright), (0.0, top, w, s, 0.0), (0.0, 0.0, w, s, 0.0), (0.0, bottom, w, s, 0.0)],
         "X": [(0.0, 0.0, diagonal, s, slope), (0.0, 0.0, diagonal, s, -slope)],
-        "I": [(0.0, 0.0, s, h, 0.0)],
-        "T": [(0.0, top, w, s, 0.0), (0.0, 0.0, s, h, 0.0)],
+        "I": [(0.0, 0.0, h, s, upright)],
+        "T": [(0.0, top, w, s, 0.0), (0.0, 0.0, h, s, upright)],
+        "A": [(-w / 4, 0.0, leg, s, -leg_slope), (w / 4, 0.0, leg, s, leg_slope), (0.0, -h / 8, 0.6 * w, s, 0.0)],
+        "B": [
+            (left, 0.0, h, s, upright),
+            (-s / 2, top, w - s, s, 0.0), (-s / 2, 0.0, w - s, s, 0.0), (-s / 2, bottom, w - s, s, 0.0),
+            (right, (half + s) / 2, half, s, upright), (right, -(half + s) / 2, half, s, upright),
+        ],
     }
     return strokes[letter]
 
 
+def _sign_text_bars(text: str) -> list[tuple[float, float, float, float, float]]:
+    """Lay out a line of sign text as bars, centred on the sign.
+
+    Args:
+        text: Letters known to _letter_strokes() and spaces.
+
+    Returns:
+        Bars as in _letter_strokes(), relative to the sign's centre.
+    """
+    widths = [LETTER_SPACE_M if ch == " " else LETTER_STROKE_M if ch == "I" else LETTER_WIDTH_M for ch in text]
+    letter_x_m = -(sum(widths) + LETTER_GAP_M * (len(text) - 1)) / 2
+    bars = []
+    for letter, width_m in zip(text, widths, strict=True):
+        center_m = letter_x_m + width_m / 2
+        if letter != " ":
+            bars += [(center_m + x_m, up_m, length_m, thick_m, angle_rad)
+                     for x_m, up_m, length_m, thick_m, angle_rad in _letter_strokes(letter)]
+        letter_x_m += width_m + LETTER_GAP_M
+    return bars
+
+
 def _exit_sign_node(layout: Layout, index: int, start_row: int, start_col: int) -> str:
-    """Build a green "EXIT" sign on top of the wall just south of one start cell.
+    """Build a green "EXIT A" (or "EXIT B") sign on top of the wall just north of one start cell.
 
     Args:
         layout: The maze, used for coordinates.
-        index: Running number, used to give the sign a unique name.
+        index: Entrance number: 0 is A (robot 1), 1 is B (robot 2).
         start_row: Row of the start cell.
         start_col: Column of the start cell.
 
     Returns:
-        A Solid node without a bounding object, facing north into the maze, or an
-        empty string if the cell south of the start cell is not a wall (the sign
-        is only decoration, so a layout without a place for it is still valid).
-        Also empty if the cells are narrower than the sign.
+        A Solid node without a bounding object, facing south (towards the start
+        view), or an empty string if the cell north of the start cell is not a
+        wall (the sign is only decoration, so a layout without a place for it is
+        still valid). Also empty if the cells are narrower than the sign.
     """
-    if start_row + 1 >= layout.n_rows or layout.rows[start_row + 1][start_col] != WALL_CHAR:
+    if start_row == 0 or layout.rows[start_row - 1][start_col] != WALL_CHAR:
         return ""
     if layout.cell_size_m < SIGN_WIDTH_M:
         # The sign would stick out over the corridors next to the wall.
         return ""
-    center_x_m, y_m = cell_center_m(layout, start_row + 1, start_col)
-    letters = "EXIT"
-    widths = [LETTER_STROKE_M if letter == "I" else LETTER_WIDTH_M for letter in letters]
-    letter_x_m = -(sum(widths) + LETTER_GAP_M * (len(letters) - 1)) / 2
+    center_x_m, y_m = cell_center_m(layout, start_row - 1, start_col)
     # Letters stick out slightly on both faces of the board, so they are not hidden.
     letter_depth_m = SIGN_THICKNESS_M + LETTER_EXTRA_DEPTH_M
     children = [_box_shape((SIGN_WIDTH_M, SIGN_THICKNESS_M, SIGN_HEIGHT_M), SIGN_COLOR)]
-    for letter, width_m in zip(letters, widths, strict=True):
-        center_m = letter_x_m + width_m / 2
-        for x_m, z_m, bar_w_m, bar_h_m, angle_rad in _letter_strokes(letter):
-            bar = _box_shape((bar_w_m, letter_depth_m, bar_h_m), LETTER_COLOR)
-            children.append(
-                f"Pose {{ translation {center_m + x_m:.4f} 0 {z_m:.4f} rotation 0 1 0 {angle_rad:.4f} children [ {bar} ] }}"
-            )
-        letter_x_m += width_m + LETTER_GAP_M
+    # The sign is not turned, so its front faces south (-y) and its +x points east,
+    # which is "to the right" for a reader looking north at it. A bar turned by
+    # angle_rad clockwise for that reader is a turn by +angle_rad about the y axis.
+    for x_m, z_m, length_m, thick_m, angle_rad in _sign_text_bars(f"EXIT {ENTRANCE_NAMES[index]}"):
+        bar = _box_shape((length_m, letter_depth_m, thick_m), LETTER_COLOR)
+        children.append(
+            f"Pose {{ translation {x_m:.4f} 0 {z_m:.4f} rotation 0 1 0 {angle_rad:.4f} children [ {bar} ] }}"
+        )
     body = "\n    ".join(children)
-    # Rotating by pi about z turns the sign's front to face north (+y), and makes
-    # the sign's local +x point west, which is "to the right" for a reader there.
     return f"""Solid {{
   translation {center_x_m:.4f} {y_m:.4f} {WALL_HEIGHT_M + SIGN_HEIGHT_M / 2:.4f}
-  rotation 0 0 1 {math.pi:.4f}
   children [
     {body}
   ]
   name "exit_sign_{index}"
+}}
+"""
+
+
+def _floor_letter_node(layout: Layout, index: int, row: int, col: int) -> str:
+    """Build the large entrance letter (A or B) lying on one start tile.
+
+    Args:
+        layout: The maze, used for coordinates.
+        index: Entrance number: 0 is A (robot 1), 1 is B (robot 2).
+        row: Start cell row.
+        col: Start cell column.
+
+    Returns:
+        A Solid node without a bounding object (visual only; tested not to change
+        the robots' runs), or an empty string if the cells are too narrow for the letter.
+    """
+    if layout.cell_size_m < FLOOR_LETTER_HEIGHT_M:
+        return ""  # the letter would stick out of the start cell
+    x_m, y_m = cell_center_m(layout, row, col)
+    strokes = _letter_strokes(ENTRANCE_NAMES[index], FLOOR_LETTER_WIDTH_M, FLOOR_LETTER_HEIGHT_M, FLOOR_LETTER_STROKE_M)
+    children = []
+    # Seen from above with north up, the letter's "up" is north (+y) and its right
+    # is east (+x); a clockwise turn for that reader is a turn by -angle about z.
+    for bar_x_m, bar_y_m, length_m, thick_m, angle_rad in strokes:
+        bar = _box_shape((length_m, thick_m, FLOOR_LETTER_THICKNESS_M), SIGN_COLOR)
+        children.append(
+            f"Pose {{ translation {bar_x_m:.4f} {bar_y_m:.4f} 0 rotation 0 0 1 {-angle_rad:.4f} children [ {bar} ] }}"
+        )
+    body = "\n    ".join(children)
+    # Just above the start tile, so the two do not flicker.
+    z_m = EXIT_TILE_HEIGHT_M + FLOOR_LETTER_THICKNESS_M / 2
+    return f"""Solid {{
+  translation {x_m:.4f} {y_m:.4f} {z_m:.4f}
+  children [
+    {body}
+  ]
+  name "entrance_letter_{index}"
 }}
 """
 
@@ -696,8 +793,62 @@ def view_rotation(yaw_rad: float, pitch_rad: float) -> tuple[tuple[float, float,
     return (axis[0] / norm, axis[1] / norm, axis[2] / norm), 2 * math.acos(w)
 
 
+def _image_x_y(point: tuple[float, float, float], camera: tuple[float, float, float]) -> tuple[float, float]:
+    """Project a point into the start view (a pinhole camera looking north and down).
+
+    Args:
+        point: (x, y, z) of the point in metres.
+        camera: (x, y, z) of the camera in metres.
+
+    Returns:
+        (x, y) in the image: -1 is the left / bottom edge, +1 the right / top edge.
+    """
+    forward = (0.0, math.cos(VIEW_PITCH_RAD), -math.sin(VIEW_PITCH_RAD))
+    up = (0.0, math.sin(VIEW_PITCH_RAD), math.cos(VIEW_PITCH_RAD))
+    v = [p - c for p, c in zip(point, camera, strict=True)]
+    depth_m = sum(a * b for a, b in zip(v, forward, strict=True))
+    half_width = math.tan(VIEW_FIELD_OF_VIEW_RAD / 2)  # at 1 m depth
+    half_height = half_width / VIEW_ASPECT
+    x = v[0] / depth_m / half_width  # the camera's right is east (+x)
+    y = sum(a * b for a, b in zip(v, up, strict=True)) / depth_m / half_height
+    return x, y
+
+
+def view_position(layout: Layout) -> tuple[float, float, float]:
+    """Find a start view position that shows the whole maze, with a free strip for the overlay.
+
+    The camera looks north and down at VIEW_PITCH_RAD. It starts close to the maze
+    and steps back until every corner of the maze (on the floor and at the top of
+    the signs) lies inside the picture, leaving VIEW_MARGIN at the edges and
+    VIEW_OVERLAY_STRIP free on the left. To leave the strip, the camera is moved
+    west, so the maze appears right of the middle.
+
+    Args:
+        layout: The maze, used for its size.
+
+    Returns:
+        (x, y, z) of the camera in metres.
+    """
+    half_x_m = layout.n_cols * layout.cell_size_m / 2
+    half_y_m = layout.n_rows * layout.cell_size_m / 2
+    top_m = WALL_HEIGHT_M + SIGN_HEIGHT_M
+    corners = [(sx * half_x_m, sy * half_y_m, z) for sx in (-1, 1) for sy in (-1, 1) for z in (0.0, top_m)]
+    # The maze must lie between these image edges (-1 = left edge of the view).
+    left, right = -1 + 2 * VIEW_OVERLAY_STRIP + VIEW_MARGIN, 1 - VIEW_MARGIN
+    distance_m = max(half_x_m, half_y_m)
+    while True:
+        # Aim the middle of the free part of the view at the maze centre: at the
+        # maze centre's depth the view is 2 * distance * tan(fov / 2) wide.
+        shift_m = (left + right) / 2 * distance_m * math.tan(VIEW_FIELD_OF_VIEW_RAD / 2)
+        camera = (-shift_m, -distance_m * math.cos(VIEW_PITCH_RAD), distance_m * math.sin(VIEW_PITCH_RAD))
+        points = [_image_x_y(corner, camera) for corner in corners]
+        if all(left <= x <= right and abs(y) <= 1 - VIEW_MARGIN for x, y in points):
+            return camera
+        distance_m += VIEW_STEP_M
+
+
 def _viewpoint_node(layout: Layout) -> str:
-    """Build the start camera view: from the north, looking south and down at the maze.
+    """Build the start camera view: from the south, looking north and down at the whole maze.
 
     Args:
         layout: The maze, used for its size.
@@ -705,13 +856,13 @@ def _viewpoint_node(layout: Layout) -> str:
     Returns:
         A Viewpoint node.
     """
-    yaw_rad, pitch_rad = -math.pi / 2, VIEW_PITCH_RAD
-    axis, angle_rad = view_rotation(yaw_rad, pitch_rad)
-    # Step back from the maze centre against the viewing direction (south, down).
-    distance_m = VIEW_DISTANCE_FACTOR * max(layout.n_cols, layout.n_rows) * layout.cell_size_m
-    y_m, z_m = distance_m * math.cos(pitch_rad), distance_m * math.sin(pitch_rad)
+    axis, angle_rad = view_rotation(math.pi / 2, VIEW_PITCH_RAD)  # yaw pi/2 = looking north
+    x_m, y_m, z_m = view_position(layout)
     orientation = " ".join(f"{a:.6f}" for a in axis)
-    return f"Viewpoint {{\n  orientation {orientation} {angle_rad:.6f}\n  position 0 {y_m:.4f} {z_m:.4f}\n}}\n"
+    return (
+        f"Viewpoint {{\n  fieldOfView {VIEW_FIELD_OF_VIEW_RAD}\n  orientation {orientation} {angle_rad:.6f}\n"
+        f"  position {x_m:.4f} {y_m:.4f} {z_m:.4f}\n}}\n"
+    )
 
 
 def _epuck_node(
@@ -794,6 +945,7 @@ def build_world(layout: Layout, robot_controller: str = ROBOT_CONTROLLER) -> str
     parts += [_hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
     starts = start_cells(layout)
     parts += [_exit_tile_node(layout, i, r, c) for i, (r, c, _) in enumerate(starts)]
+    parts += [letter for i, (r, c, _) in enumerate(starts) if (letter := _floor_letter_node(layout, i, r, c))]
     parts += [sign for i, (r, c, _) in enumerate(starts) if (sign := _exit_sign_node(layout, i, r, c))]
     for name, (r, c, direction) in zip(ROBOT_DEF_NAMES, starts, strict=False):
         parts.append(_epuck_node(layout, name, r, c, heading_rad(direction), robot_controller))

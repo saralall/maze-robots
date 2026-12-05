@@ -176,6 +176,27 @@ def pose_error_chart() -> None:
     plt.close(fig)
 
 
+def mark_north_and_entrances(ax: Axes, layout) -> None:
+    """Label the entrances A and B and add a north arrow to a maze plan.
+
+    The plans are drawn north up and east right, like the layout files and the
+    start view of the simulation, so the report figures and the demo agree.
+
+    Args:
+        ax: The axes with the maze drawn in metres.
+        layout: The maze (gen_maze.Layout).
+    """
+    gm = experiments.gen_maze
+    for i, (row, col, _) in enumerate(gm.start_cells(layout)):
+        ex, ey = gm.cell_center_m(layout, row, col)
+        ax.text(ex, ey, gm.ENTRANCE_NAMES[i], ha="center", va="center", fontsize=11, fontweight="bold", color=TEXT)
+    # North arrow in the top-right corner, just outside the maze.
+    x_m = layout.n_cols * layout.cell_size_m / 2 + 0.08
+    y_m = layout.n_rows * layout.cell_size_m / 2
+    ax.annotate("N", xy=(x_m, y_m), xytext=(x_m, y_m - 0.25), ha="center", va="top", fontsize=9, color=TEXT,
+                arrowprops={"arrowstyle": "->", "color": TEXT})
+
+
 def trajectory_chart(layout_name: str) -> None:
     """Estimated (odometry) vs true path of robot 1 in the first T1 run, over the maze walls."""
     run_id = f"{layout_name}-T1-01"
@@ -197,6 +218,7 @@ def trajectory_chart(layout_name: str) -> None:
     for cell in gm.cells_with(layout, gm.SURVIVOR_CHAR):
         sx, sy = gm.survivor_position_m(layout, *cell)
         ax.plot(sx, sy, "o", color="#d62728", markersize=6)
+    mark_north_and_entrances(ax, layout)
     ax.plot([p[1] for p in true], [p[2] for p in true], color=COLOURS["T1"], linewidth=1.5, label="true path")
     ax.plot([float(r["est_x"]) for r in scout], [float(r["est_y"]) for r in scout], color=COLOURS["T2"],
             linewidth=1.0, linestyle="--", label="odometry estimate")
