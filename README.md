@@ -437,6 +437,14 @@ git push -u origin feat/<short-name>
 ```
 
 - Keep `main` always runnable.
+- **Every PR is squash-merged** (GitHub: *Squash and merge*), so `main` gets one commit per PR. Never use *Create a merge commit* or *Rebase and merge*.
+- **After a squash merge, update your own branches.** A branch that started from the merged branch (a stacked PR) still contains the old, unsquashed commits. Move it onto the new `main`:
+  ```bash
+  git fetch origin
+  git rebase --onto origin/main <old tip of the merged branch> <your branch>
+  git push --force-with-lease
+  ```
+  A branch that started from `main` only needs `git rebase origin/main` (and a force push if it was pushed before). Delete local copies of merged branches (`git branch -D <branch>`), and never merge them into new work.
 - Merge small changes often (at least daily).
 - Test robot behaviour in Webots before merging — passing `pytest` doesn't mean the robot drives correctly.
 
