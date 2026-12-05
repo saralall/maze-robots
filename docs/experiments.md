@@ -229,8 +229,10 @@ Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated
 
 ### Realistic repeats (T1R–T8R): the main dataset
 
-Chart: `mission_time_realistic.png` (mean ± std printed on the bars; T7R is left out, as
-T7, because each seed is another start delay). Mission time in seconds, mean ± std of 5
+Chart: `mission_time_realistic.png` (mean printed on the bars, no error bars; T7R is left
+out, as T7, because each seed is another start delay). The bar charts have no error bars:
+the spread between seeds (below 0.1 s without noise, 0.2–2.6 s with) would be invisible
+at their scale, so the tables give it. Mission time in seconds, mean ± std of 5
 seeds (finished runs only), with noise level 1 and start offsets of up to 3 cm and 0.1 rad:
 
 | Maze | T1R | T2R | T3R | T4R | T6R | T8R |
@@ -307,28 +309,37 @@ Charts: `setpoint_gap.png`, `gain_gap_std.png`.
 - **The P gain hardly matters between half and double:** the gap std changes by at most
   0.02 cm. The full sweep below (0× to 8×) and the damping sweep show why.
 
-### Controller gains: P gain and damping (K000–K800, H000–H200; maze_b, with noise)
+### Controller gains: P gain and damping (K000–K800, H000–H200; maze_b and maze_c, with noise)
 
 Chart: `gain_sweep.png`. One gain is changed at a time (the other stays at 1×), on T3R
-(noise level 1 + start offsets), 3 seeds each:
+(noise level 1 + start offsets). Each value has 2–3 seeds; the values at the pass/fail
+boundary (damping 0× and 0.1×) and T3R have 5. Gap std in cm (maze_b / maze_c) and runs
+that succeeded:
 
-| Gain factor | 0× | 0.25× | 0.5× | 1× (T3R) | 2× | 4× | 8× |
-|---|---|---|---|---|---|---|---|
-| P gain: success | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
-| P gain: gap std (cm) | 0.18 | 0.12 | 0.11 | 0.10 | 0.11 | 0.13 | 0.19 |
-| Damping: success | 0/3 | – | 3/3 | 3/3 | 3/3 | – | – |
-| Damping: gap std (cm) | 0.61 | – | 0.15 | 0.10 | 0.16 | – | – |
+| Factor | 0× | 0.1× | 0.25× | 0.5× | 1× (T3R) | 2× | 4× | 8× |
+|---|---|---|---|---|---|---|---|---|
+| P gain: success | 5/5 | – | 5/5 | 5/5 | 10/10 | 5/5 | 5/5 | 5/5 |
+| P gain: gap std | 0.18 / 0.19 | – | 0.12 / 0.14 | 0.11 / 0.11 | 0.11 / 0.11 | 0.11 / 0.12 | 0.13 / 0.14 | 0.19 / 0.23 |
+| Damping: success | **0/10** | 10/10 | 4/4 | 5/5 | 10/10 | 5/5 | – | – |
+| Damping: gap std | 0.61 / 0.68 | 0.35 / 0.43 | 0.29 / 0.32 | 0.15 / 0.17 | 0.11 / 0.11 | 0.16 / 0.17 | – | – |
 
-- **Without damping the wall following fails:** with the compass heading gain at 0, the
-  robots lose the wall, cover only 82 % of the maze and no run finishes.
-- **Without the P term it still works:** with the P gain at 0, every run succeeds; the
-  gap is only less steady (std 0.18 instead of 0.10 cm) and the robot comes to 1.8 cm
-  from a wall instead of 2.1 cm.
+- **Without damping the wall following fails, every time:** with the compass heading gain
+  at 0, all 10 runs (5 per maze) fail; the robots lose the wall and cover only 81 %
+  (maze_b) and 65 % (maze_c) of the maze.
+- **A little damping is enough:** already at 0.1× every one of 10 runs succeeds. The
+  boundary lies between 0× and 0.1×, and it doesn't depend on the seed or the maze. Less
+  damping makes the gap less steady (std 0.35–0.43 cm at 0.1× instead of 0.11), but the
+  mission still succeeds in about the same time (119–135 s).
+- **Without the P term it still works:** with the P gain at 0, all 5 runs succeed; the
+  gap is only less steady (std 0.18–0.19 instead of 0.11 cm) and the robot comes to
+  1.7–1.8 cm from a wall instead of 2.1 cm.
 - **So the compass damping does most of the work and the P term trims the gap.** The
   heading term keeps the robot parallel to the wall; the IR error then only has to
-  correct a slow drift. Large P gains (4×, 8×) start to oscillate (larger and more
-  varied gap std) but never fail in this range. No collisions in any run.
-- Mission time stays at 119–123 s whenever the run succeeds.
+  correct a slow drift. Large P gains start to oscillate (8×: std 0.19–0.23 cm, 1.8 cm
+  from a wall) but never fail up to 8×. The default (1×) is in the flat optimum (0.5×–2× give
+  the same std within 0.01 cm). No collisions in any run.
+- The two mazes agree on every value; maze_c (longer, more turns) has slightly larger
+  spreads.
 
 ### Radio message loss (L25, L50, L90; with noise)
 
@@ -459,5 +470,11 @@ uv run python scripts/run_experiments.py --setups SV SO --seeds 5
 # extended experiments on the realistic setups (noise level 1 + start offsets, about 20 min with 6 workers, the default):
 uv run python scripts/run_experiments.py --setups T1R T2R T3R T4R T6R T7R T8R --seeds 5
 uv run python scripts/run_experiments.py --layouts maze_b --setups K000 K025 K050 K200 K400 K800 H000 H050 H200 --seeds 3
+# phase 2 (coarse to fine): damping 0.1x / 0.25x and the gain sweeps on maze_c, then more seeds at the boundary
+uv run python scripts/run_experiments.py --layouts maze_b --setups H010 H025 --seeds 2
+uv run python scripts/run_experiments.py --layouts maze_c --setups K000 K025 K050 K200 K400 K800 H025 H050 H200 --seeds 2
+uv run python scripts/run_experiments.py --layouts maze_b maze_c --setups H010 --first-seed 3 --seeds 3
+uv run python scripts/run_experiments.py --layouts maze_c --setups H000 --seeds 5
+uv run python scripts/run_experiments.py --layouts maze_b --setups H000 --first-seed 4 --seeds 2
 uv run python scripts/run_experiments.py --setups L25 L50 L90 --seeds 3
 ```

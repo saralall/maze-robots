@@ -90,6 +90,7 @@ def test_gain_and_radio_loss_sweeps_build_on_t3r() -> None:
     assert run_experiments.setting("K025", "P_GAIN_M_S_PER_IR") == pytest.approx(default_p * 0.25)
     assert run_experiments.setting("K025", "HEADING_GAIN_M_S_PER_RAD") == default_h
     assert run_experiments.setting("H000", "HEADING_GAIN_M_S_PER_RAD") == 0.0
+    assert run_experiments.setting("H025", "HEADING_GAIN_M_S_PER_RAD") == pytest.approx(default_h * 0.25)
     assert run_experiments.setting("L50", "RADIO_DROP_RATE") == 0.5
     assert run_experiments.setting("T3R", "RADIO_DROP_RATE") == 0.0
     assert run_experiments.setting("L50", "NOISE_ENC_STD_RAD") == run_experiments.NOISE_LEVELS[1]["NOISE_ENC_STD_RAD"]
