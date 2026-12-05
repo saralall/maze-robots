@@ -230,6 +230,14 @@ Settings equal to T3 are not run again; T3 is the reference point in every chart
 Without extra noise the runs are deterministic, so the sweeps use 2 seeds. The noise
 test uses 5, because there the seed changes the noise.
 
+**Seeds in the sweeps (note for the report).** Sweeps use 2 seeds: in the realistic
+repeats T1R–T8R (noise level 1 + start offsets) the spread between seeds was 0.2–0.7 s
+(2.6 s for bang-bang on maze_c), far smaller than the effects the sweeps measure. Near a
+pass/fail boundary we use 3–5 seeds, because there the outcome itself can change with
+the seed (T8R maze_c: 1 of 5 runs missed the 300 s limit). No reported result rests on a
+single run: a new sweep starts with 1 seed only to find where the behaviour changes, and
+the values around that point are then run with more seeds.
+
 ### Cruise speed (V06–V16)
 
 Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
@@ -364,8 +372,8 @@ uv run python scripts/run_experiments.py --setups N1 N2 N3 N4 --seeds 5
 uv run python scripts/run_experiments.py --setups V06 V10 V12 V14 V16 --seeds 2
 uv run python scripts/run_experiments.py --setups W095 W125 G05 G20 --layouts maze_a maze_c --seeds 2
 uv run python scripts/run_experiments.py --setups SV SO --seeds 5
-# extended experiments on the realistic setups (noise level 1 + start offsets, about 20 min with 6 workers):
-uv run python scripts/run_experiments.py --setups T1R T2R T3R T4R T6R T7R T8R --seeds 5 --workers 6
-uv run python scripts/run_experiments.py --layouts maze_b --setups K000 K025 K050 K200 K400 K800 H000 H050 H200 --seeds 3 --workers 6
-uv run python scripts/run_experiments.py --setups L25 L50 L90 --seeds 3 --workers 6
+# extended experiments on the realistic setups (noise level 1 + start offsets, about 20 min with 6 workers, the default):
+uv run python scripts/run_experiments.py --setups T1R T2R T3R T4R T6R T7R T8R --seeds 5
+uv run python scripts/run_experiments.py --layouts maze_b --setups K000 K025 K050 K200 K400 K800 H000 H050 H200 --seeds 3
+uv run python scripts/run_experiments.py --setups L25 L50 L90 --seeds 3
 ```

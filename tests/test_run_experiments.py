@@ -94,3 +94,12 @@ def test_gain_and_radio_loss_sweeps_build_on_t3r() -> None:
     assert run_experiments.setting("T3R", "RADIO_DROP_RATE") == 0.0
     assert run_experiments.setting("L50", "NOISE_ENC_STD_RAD") == run_experiments.NOISE_LEVELS[1]["NOISE_ENC_STD_RAD"]
     assert all(run_experiments.kind(s) == "experiment" for s in ("K000", "K800", "H200", "L90"))
+
+
+def test_default_workers_respects_cores_and_the_desktop_limit() -> None:
+    """The default leaves one core free, never drops below one, and stays low on the desktop display."""
+    import os
+
+    workers = run_experiments.default_workers(own_display=True)
+    assert 1 <= workers <= max(1, (os.cpu_count() or 2) - 1)
+    assert run_experiments.default_workers(own_display=False) <= run_experiments.DESKTOP_MAX_WORKERS

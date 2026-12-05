@@ -148,6 +148,76 @@ for _prefix, _factors in GAIN_FACTORS.items():
 # (L25 = 25 %). 0 % is T3R itself.
 for _percent in (25, 50, 90):
     SETUPS[f"L{_percent}"] = _variant_of_t3r([f"RADIO_DROP_RATE={_percent / 100}"])
+# Memory one parallel run needs: Webots plus the scout and supervisor controllers
+# peaked at about 0.46 GB (maze_c, T3, 2026-12-06); 0.6 GB leaves a margin.
+RUN_MEMORY_GB = 0.6
+# Even headless, every Webots instance connects to an X display to draw its robot
+# cameras. 15 instances on the desktop's display crashed its X server (Xwayland,
+# 2026-12-06); 6 ran 159 runs safely (2026-12-05), so that is the cap there. With
+# --xvfb the batch gets its own virtual display instead: safe for any number, results
+# byte-identical, but the cameras are drawn by the CPU, so it is about 2.5 times
+# slower (15 T3 runs at 6 workers: 86 s on the desktop, 218 s on Xvfb).
+DESKTOP_MAX_WORKERS = 6
+VIRTUAL_SCREEN = "1280x720x24"  # small: no 3D view is drawn, only the robot cameras
+
+
+def default_workers(own_display: bool) -> int:
+    """Return how many Webots runs to start in parallel on this machine.
+
+    One per CPU core minus one (left for the system and this script), but no more
+    than the available memory holds at RUN_MEMORY_GB per run, and no more than
+    DESKTOP_MAX_WORKERS when the runs share the desktop's display. Results don't
+    depend on it: Webots steps the simulation, not the wall clock.
+
+    Args:
+        own_display: True if the batch runs on its own virtual display (Xvfb).
+
+    Returns:
+        The number of workers, at least 1.
+    """
+    workers = (os.cpu_count() or 2) - 1
+    try:
+        meminfo = Path("/proc/meminfo").read_text(encoding="utf-8")
+        available_kb = next(int(line.split()[1]) for line in meminfo.splitlines() if line.startswith("MemAvailable:"))
+        workers = min(workers, int(available_kb / 1024**2 / RUN_MEMORY_GB))
+    except (OSError, StopIteration, ValueError):
+        pass  # not Linux: the core count alone
+    if not own_display:
+        workers = min(workers, DESKTOP_MAX_WORKERS)
+    return max(1, workers)
+
+
+def start_virtual_display() -> subprocess.Popen | None:
+    """Start an Xvfb display for this batch and point DISPLAY at it.
+
+    The Webots processes started afterwards inherit the environment, so they draw
+    their robot cameras there and never touch the desktop's display.
+
+    Returns:
+        The Xvfb process (stop it when the batch is done), or None if Xvfb is not
+        installed or did not start; then the runs use the desktop's display.
+    """
+    xvfb = shutil.which("Xvfb")
+    if xvfb is None:
+        return None
+    read_fd, write_fd = os.pipe()
+    # -displayfd: Xvfb picks a free display number and writes it to the pipe.
+    process = subprocess.Popen([xvfb, "-displayfd", str(write_fd), "-screen", "0", VIRTUAL_SCREEN, "-nolisten", "tcp"],
+                               pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(write_fd)
+    with os.fdopen(read_fd) as pipe:
+        number = pipe.readline().strip()
+    if not number:
+        process.kill()
+        return None
+    os.environ["DISPLAY"] = f":{number}"
+    os.environ["QT_QPA_PLATFORM"] = "xcb"  # Webots' Qt must use X, not the desktop's Wayland
+    # One CPU render thread per Webots: many parallel instances otherwise start far more
+    # threads than there are cores (15 runs: 149 s instead of 228 s).
+    os.environ["LP_NUM_THREADS"] = "1"
+    return process
+
+
 # The supervisor stops logging at 300 s (SPEC §1); 299 s is the last full sample.
 SIM_SECONDS = 299.0
 POLL_INTERVAL_S = 1.0  # how often the logs are checked while Webots runs
@@ -353,13 +423,40 @@ def main(argv: list[str]) -> int:
                         choices=list(SETUPS), help="default: the verification setups T1-T8")
     parser.add_argument("--seeds", type=int, default=5, help="runs per setup and layout (seeds 1..N)")
     parser.add_argument("--first-seed", type=int, default=1, help="first seed (to add runs later)")
-    parser.add_argument("--workers", type=int, default=3, help="Webots instances in parallel")
+    parser.add_argument("--workers", type=int, default=0,
+                        help="Webots instances in parallel (default: CPU cores - 1, limited by free memory; "
+                             f"at most {DESKTOP_MAX_WORKERS} on the desktop's display)")
+    parser.add_argument("--xvfb", action="store_true",
+                        help="run on a private Xvfb display: never touches the desktop, any number of "
+                             "workers, but about 2.5 times slower")
     parser.add_argument("--wall-seconds", type=float, default=240.0, help="safety limit in real seconds per run")
     parser.add_argument("--verbose", action="store_true", help="print every run's controller output")
     parser.add_argument("--visuals", action="store_true", help="keep the supervisor's demo visuals on")
     args = parser.parse_args(argv)
 
     RESULTS_DIR.mkdir(exist_ok=True)
+    display = start_virtual_display() if args.xvfb else None
+    if args.xvfb and display is None:
+        print("Xvfb is not installed or did not start; using the desktop's display", flush=True)
+    workers = args.workers or default_workers(own_display=display is not None)
+    print(f"{workers} workers, display {'Xvfb ' + os.environ['DISPLAY'] if display else 'of the desktop'}", flush=True)
+    try:
+        return run_jobs(args, workers)
+    finally:
+        if display is not None:
+            display.terminate()
+
+
+def run_jobs(args: argparse.Namespace, workers: int) -> int:
+    """Run every (layout, setup, seed) job of the command line and print one line per run.
+
+    Args:
+        args: The parsed command line of main().
+        workers: Number of Webots instances in parallel.
+
+    Returns:
+        Process exit code: 0 if every run passed or failed as allowed, else 1.
+    """
     with tempfile.TemporaryDirectory(prefix="scout_runs_") as temp:
         project = Path(temp)
         (project / "worlds").mkdir()
@@ -374,7 +471,7 @@ def main(argv: list[str]) -> int:
         for i, job in enumerate(jobs):
             job["port"] = run_motion_tests.FIRST_PORT + i  # each parallel Webots needs its own port
         failed = 0
-        with ThreadPoolExecutor(max_workers=args.workers) as pool:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
             for run in pool.map(one_run, jobs):
                 errors = [ln for ln in run["lines"] if "Traceback" in ln or "Error" in ln]
                 result = run["verdict"]
