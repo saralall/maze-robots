@@ -56,7 +56,6 @@ Usage:
 import argparse
 import csv
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -225,9 +224,9 @@ POLL_INTERVAL_S = 1.0  # how often the logs are checked while Webots runs
 SUPERVISOR_LINE = 'controller "supervisor_logger"'
 WEBOTS_FLAGS = ("--batch", "--mode=fast", "--no-rendering", "--minimize", "--stdout", "--stderr")
 FIRST_PORT = 2000  # each parallel Webots needs its own port
-ROBOT_ARGS = re.compile(r'controller "[^"]+"\n  controllerArgs \[\n    "(\d)"\n  \]')
-# Columns of the scout step log (SPEC §8): 5 = t, 7 = state, 13 = survivors_found.
-TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 12
+ROBOT_LINE = 'controller "scout"\n'
+# Columns of the scout step log (logger.LOG_COLUMNS), counted from 0.
+TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 10
 
 
 def run_id_for(layout: str, setup: str, seed: int) -> str:
@@ -302,21 +301,18 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
             raise ValueError(f"{layout} has no robot 2")
         text = head + tail.split("\n}\n", 1)[1]  # the robot node ends with a "}" line
 
-    def set_controller(match: re.Match[str]) -> str:
-        args = "".join(f'    "{a}"\n' for a in [match.group(1), *overrides])
-        return f'controller "scout"\n  controllerArgs [\n{args}  ]'
-
-    text, n_robots = ROBOT_ARGS.subn(set_controller, text)
-    if n_robots == 0:
-        raise ValueError(f"{layout} has no robot node with a robot id argument")
+    if ROBOT_LINE not in text:
+        raise ValueError(f"{layout} has no scout robot")
+    args = "".join(f'    "{a}"\n' for a in overrides)
+    text = text.replace(ROBOT_LINE, f"{ROBOT_LINE}  controllerArgs [\n{args}  ]\n")
     text = text.replace("WorldInfo {\n  basicTimeStep", f"WorldInfo {{\n  randomSeed {seed}\n  basicTimeStep", 1)
     path = project / "worlds" / f"{run_id}.wbt"
     if SUPERVISOR_LINE not in text:
         raise ValueError(f"{layout} has no supervisor_logger")
-    # The supervisor takes the run id from its first controller argument. Nobody watches
+    # Nobody watches
     # a headless run, so its demo visuals are switched off unless asked for.
     # The seed picks the supervisor's scenario variation (SV, SO); unused otherwise.
-    supervisor_args = [run_id, f"VISUALS={int(visuals)}", f"SEED={seed}", *spec.get("supervisor_overrides", [])]
+    supervisor_args = [f"RUN_ID={run_id}", f"VISUALS={int(visuals)}", f"SEED={seed}", *spec.get("supervisor_overrides", [])]
     args = "\n    ".join(f'"{a}"' for a in supervisor_args)
     text = text.replace(SUPERVISOR_LINE, f"{SUPERVISOR_LINE}\n  controllerArgs [\n    {args}\n  ]", 1)
     path.write_text(text, encoding="utf-8")

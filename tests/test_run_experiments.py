@@ -1,4 +1,4 @@
-"""Tests for the PASS/FAIL verdict of scripts/run_experiments.py (no Webots needed)."""
+"""Tests for scripts/run_experiments.py: world building, setups and the PASS/FAIL verdict."""
 
 import sys
 from pathlib import Path
@@ -11,9 +11,10 @@ import run_experiments  # pyright: ignore[reportMissingImports]  # found via the
 
 
 def row(t: str, state: str, survivors: str) -> list[str]:
-    """A scout log row (SPEC §8 columns) with only t, state and survivors_found filled in."""
-    cells = [""] * 16
-    cells[4], cells[6], cells[12] = t, state, survivors
+    """A scout log row with only t, state and survivors_found filled in."""
+    cells = [""] * 13
+    r = run_experiments
+    cells[r.TIME_COLUMN], cells[r.STATE_COLUMN], cells[r.SURVIVORS_COLUMN] = t, state, survivors
     return cells
 
 
@@ -106,3 +107,28 @@ def test_default_workers_respects_cores_and_the_desktop_limit() -> None:
     workers = run_experiments.default_workers(own_display=True)
     assert 1 <= workers <= max(1, (os.cpu_count() or 2) - 1)
     assert run_experiments.default_workers(own_display=False) <= run_experiments.DESKTOP_MAX_WORKERS
+
+
+def test_build_world_passes_settings_to_both_robots_and_the_supervisor(tmp_path: Path) -> None:
+    (tmp_path / "worlds").mkdir()
+    text = run_experiments.build_world("maze_a", "T3", 4, tmp_path).read_text(encoding="utf-8")
+    assert text.count('controller "scout"\n  controllerArgs [\n    "RUN_ID=maze_a-T3-04"') == 2
+    assert '"RUN_ID=maze_a-T3-04"\n    "VISUALS=0"\n    "SEED=4"' in text
+    assert "randomSeed 4" in text
+
+
+def test_build_world_takes_robot_2_out_in_solo_setups(tmp_path: Path) -> None:
+    (tmp_path / "worlds").mkdir()
+    text = run_experiments.build_world("maze_b", "T1", 1, tmp_path).read_text(encoding="utf-8")
+    assert "DEF ROBOT_1" in text and "DEF ROBOT_2" not in text
+    assert text.count('controller "scout"') == 1
+
+
+def test_last_logged_time_reads_the_last_row(tmp_path: Path) -> None:
+    log = tmp_path / "true_x.csv"
+    assert run_experiments.last_logged_time(log) == 0.0
+    log.write_text("run_id,t,robot,true_x,true_y,true_heading\n", encoding="utf-8")
+    assert run_experiments.last_logged_time(log) == 0.0
+    rows = "".join(f"r,{t / 10:.3f},1,0,0,0\n" for t in range(3000))
+    log.write_text("run_id,t,robot,true_x,true_y,true_heading\n" + rows, encoding="utf-8")
+    assert run_experiments.last_logged_time(log) == pytest.approx(299.9)

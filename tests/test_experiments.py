@@ -1,5 +1,6 @@
 """Tests for analysis/experiments.py (pure Python, no Webots needed)."""
 
+import math
 import sys
 from pathlib import Path
 
@@ -8,14 +9,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
 
 import experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-
-
-def test_cell_of_inverts_cell_center() -> None:
-    """The cell found for a cell's centre is that cell."""
-    layout = experiments.load_maze_layout("maze_a")
-    for cell in [(0, 0), (2, 1), (4, 7), (layout.n_rows - 1, layout.n_cols - 1)]:
-        x, y = experiments.gen_maze.cell_center_m(layout, *cell)
-        assert experiments.cell_of(layout, x + 0.1, y - 0.1) == cell
 
 
 def test_count_episodes_counts_runs() -> None:
@@ -98,3 +91,45 @@ def test_cut_times_end_at_done_or_mission_end() -> None:
     # A failed run (DONE only at the time limit, or never): everything up to 300 s.
     cuts, end = experiments.cut_times({1: 300.0, 2: None}, [1, 2])
     assert end == experiments.TIME_LIMIT_S and cuts == {1: 300.0, 2: experiments.TIME_LIMIT_S}
+
+
+# A 30 cm corridor running east-west: walls at y = +0.15 and y = -0.15.
+CORRIDOR = "#########\n#S......#\n#########"
+BODY_R = experiments.BODY_RADIUS_M
+
+
+def test_wall_gap_is_measured_to_the_right_of_the_heading() -> None:
+    layout = experiments.gen_maze.parse_layout(CORRIDOR)
+    assert experiments.wall_gap_m(layout, 0.0, 0.0, 0.0) == pytest.approx(0.15 - BODY_R, abs=0.003)
+    assert experiments.wall_gap_m(layout, 0.0, -0.05, 0.0) == pytest.approx(0.10 - BODY_R, abs=0.003)
+    assert experiments.wall_gap_m(layout, 0.0, 0.05, math.pi) == pytest.approx(0.10 - BODY_R, abs=0.003)
+    gap = experiments.wall_gap_m(layout, 0.0, -0.12, 0.0)
+    assert gap is not None and gap < 0  # body inside the wall
+
+
+def test_no_wall_within_range_gives_none_and_outside_counts_as_wall() -> None:
+    rows = "\n".join(["#" * 9] + ["#" + "." * 7 + "#"] * 7 + ["#" * 9])
+    layout = experiments.gen_maze.parse_layout(rows.replace(".", "S", 1))
+    assert experiments.wall_gap_m(layout, 0.0, 0.0, 0.0) is None
+    assert experiments.is_wall(layout, 5.0, 5.0)
+
+
+def test_clearance_is_the_gap_to_the_nearest_wall() -> None:
+    layout = experiments.gen_maze.parse_layout(CORRIDOR)
+    assert experiments.clearance_m(layout, 0.0, 0.0) == pytest.approx(0.15 - BODY_R)
+    assert experiments.clearance_m(layout, 0.0, -0.10) == pytest.approx(0.05 - BODY_R)
+
+
+def test_aligned_headings_are_multiples_of_ninety_degrees() -> None:
+    assert experiments.is_aligned(math.radians(4)) and experiments.is_aligned(math.radians(-87))
+    assert not experiments.is_aligned(math.radians(30))
+
+
+def test_load_run_takes_the_last_run_and_the_requested_robot(tmp_path: Path) -> None:
+    log = tmp_path / "true_x.csv"
+    log.write_text(
+        "run_id,t,robot,true_x,true_y,true_heading\na,0.0,1,0,0,0\nb,0.0,1,1,2,0.5\nb,0.0,2,9,9,9\nb,0.1,1,1.1,2,0.5\n",
+        encoding="utf-8",
+    )
+    assert experiments.load_run(log, 1) == [(0.0, 1.0, 2.0, 0.5), (0.1, 1.1, 2.0, 0.5)]
+    assert experiments.load_run(tmp_path / "missing.csv", 1) == []

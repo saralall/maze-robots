@@ -135,13 +135,11 @@ def test_second_start_cell_adds_second_robot() -> None:
     assert f"translation {x2:.4f}" in world.split("DEF ROBOT_2")[1]
 
 
-def test_each_robot_gets_its_id_as_controller_argument() -> None:
-    """The scout controller reads its robot id (1 or 2) from sys.argv[1]."""
+def test_robots_are_named_by_id_without_controller_arguments() -> None:
+    """The scout takes its id from its name; the runner adds the arguments it needs."""
     world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
-    robot_1 = world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
-    robot_2 = world.split("DEF ROBOT_2")[1]
-    assert 'controllerArgs [\n    "1"\n  ]' in robot_1
-    assert 'controllerArgs [\n    "2"\n  ]' in robot_2
+    assert 'name "robot_1"' in world and 'name "robot_2"' in world
+    assert "controllerArgs" not in world
 
 
 def test_robots_run_the_scout_by_default() -> None:
@@ -380,3 +378,11 @@ def test_image_projection_centre_and_edges() -> None:
     assert math.isclose(y, 0.0, abs_tol=1e-9)
     # East of the centre appears right of the middle (north up, east right).
     assert gen_maze._image_x_y((0.5, 0.0, 0.0), camera)[0] > 0
+
+
+def test_cell_of_inverts_cell_center() -> None:
+    layout = gen_maze.parse_layout(TWO_ROBOTS)
+    for row in range(layout.n_rows):
+        for col in range(layout.n_cols):
+            x_m, y_m = gen_maze.cell_center_m(layout, row, col)
+            assert gen_maze.cell_of(layout, x_m + 0.1, y_m - 0.1) == (row, col)

@@ -265,6 +265,13 @@ def cell_center_m(layout: Layout, row: float, col: float) -> tuple[float, float]
     return x_m, y_m
 
 
+def cell_of(layout: Layout, x_m: float, y_m: float) -> tuple[int, int]:
+    """Return the (row, col) of the cell that contains a world point (inverse of cell_center_m)."""
+    col = round(x_m / layout.cell_size_m + (layout.n_cols - 1) / 2)
+    row = round((layout.n_rows - 1) / 2 - y_m / layout.cell_size_m)
+    return row, col
+
+
 def wall_runs(layout: Layout) -> list[tuple[int, int, int]]:
     """Merge neighbouring wall cells in each row into one long wall.
 
@@ -875,10 +882,8 @@ def _epuck_node(
     turret slot). The radio ``emitter`` and ``receiver`` are already built into
     the E-puck PROTO (channel 1), so they are not added again: a second device
     with the same name would make ``getDevice()`` ambiguous.
-    Each robot also gets a unique name (e.g. "robot_1"), because Webots requires
-    robot names to be unique and both would otherwise be called "e-puck".
-    The robot id (1 or 2) is passed as the controller's first argument, so the
-    scout controller can read it from ``sys.argv[1]``.
+    Each robot also gets a unique name (e.g. "robot_1"): Webots requires unique robot
+    names, and the scout takes its id from it.
 
     Args:
         layout: The maze, used for coordinates.
@@ -892,16 +897,12 @@ def _epuck_node(
         An E-puck node, facing east unless a heading is given.
     """
     x_m, y_m = cell_center_m(layout, row, col)
-    robot_id = def_name.split("_")[-1]  # "ROBOT_1" -> "1"
     # No rotation line for the usual east-facing start, so existing worlds do not change.
     rotation = f"  rotation 0 0 1 {heading_rad:.4f}\n" if heading_rad else ""
     return f"""DEF {def_name} E-puck {{
   translation {x_m:.4f} {y_m:.4f} {ROBOT_START_Z_M:.4f}
 {rotation}  name "{def_name.lower()}"
   controller "{controller}"
-  controllerArgs [
-    "{robot_id}"
-  ]
   groundSensorsSlot [
     E-puckGroundSensors {{
     }}

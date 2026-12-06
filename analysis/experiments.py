@@ -169,13 +169,6 @@ def is_aligned(heading_rad: float) -> bool:
     return abs(heading_rad - round(heading_rad / quarter) * quarter) <= ALIGNED_TOLERANCE_RAD
 
 
-def cell_of(layout: "gen_maze.Layout", x_m: float, y_m: float) -> tuple[int, int]:
-    """Return the (row, col) of the cell that contains a point (inverse of gen_maze.cell_center_m)."""
-    col = round(x_m / layout.cell_size_m + (layout.n_cols - 1) / 2)
-    row = round((layout.n_rows - 1) / 2 - y_m / layout.cell_size_m)
-    return row, col
-
-
 def first_visits(layout: "gen_maze.Layout", robots: list[list[Pose]]) -> dict[tuple[int, int], float]:
     """Time each cell was first entered by any robot's centre.
 
@@ -189,7 +182,7 @@ def first_visits(layout: "gen_maze.Layout", robots: list[list[Pose]]) -> dict[tu
     first: dict[tuple[int, int], float] = {}
     for poses in robots:
         for t, x, y, _ in poses:
-            cell = cell_of(layout, x, y)
+            cell = gen_maze.cell_of(layout, x, y)
             if cell not in first or t < first[cell]:
                 first[cell] = t
     return first
@@ -412,7 +405,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         gaps = [math.dist(pair[1][i][1:3], pair[2][i][1:3]) for i in range(n)]
         collisions += count_episodes([g <= ROBOT_DIAMETER_M + TOUCH_CLEARANCE_M for g in gaps])
     hazard_entries = sum(
-        count_episodes([cell_of(layout, x, y) in hazards for _, x, y, _ in true[r]]) for r in robot_ids
+        count_episodes([gen_maze.cell_of(layout, x, y) in hazards for _, x, y, _ in true[r]]) for r in robot_ids
     )
 
     errors = [e for r in robot_ids for _, e in pose_errors(scout[r], true[r])]

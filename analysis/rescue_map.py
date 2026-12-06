@@ -109,7 +109,7 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
         ax.plot(*gen_maze.survivor_position_m(layout, *cell), "o", color="#d62728", markersize=7,
                 markerfacecolor="none", label="true survivor" if i == 0 else None)
     for i, (x_m, y_m) in enumerate(reported_survivors(run_id)):
-        route = best_route(layout, entrances, experiments.cell_of(layout, x_m, y_m))
+        route = best_route(layout, entrances, experiments.gen_maze.cell_of(layout, x_m, y_m))
         if route is not None:
             xy = [gen_maze.cell_center_m(layout, *cell) for cell in route]
             ax.plot([p[0] for p in xy], [p[1] for p in xy], color="#2a78d6", linewidth=1.5, alpha=0.8,
