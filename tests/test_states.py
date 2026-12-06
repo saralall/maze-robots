@@ -50,6 +50,11 @@ def test_without_radio_robot_drives_on_to_own_start() -> None:
     assert next_state(State.EXPLORE, done) == State.DONE
 
 
+def test_own_entrance_does_not_count_before_the_other() -> None:
+    """The robot starts at its own entrance, so arriving there before the other one is ignored."""
+    assert next_state(State.EXPLORE, Inputs(arrived_own=True)) == State.EXPLORE
+
+
 def test_late_partner_message_after_timeout_finishes() -> None:
     """After a wait timeout the robot drives on; a late "half done" from the partner still finishes it."""
     assert next_state(State.EXPLORE, Inputs(half_done=True, partner_half_done=True)) == State.DONE

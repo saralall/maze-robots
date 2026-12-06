@@ -62,8 +62,8 @@ def next_state(state: State, inputs: Inputs) -> State:
         if not inputs.radio_enabled:
             return State.EXPLORE
         return State.DONE if inputs.partner_half_done else State.WAIT_PARTNER
-    if inputs.arrived_own:
-        return State.DONE
+    if inputs.arrived_own and inputs.half_done:
+        return State.DONE  # the own entrance counts only after the other one
     if both_halves:
         return State.DONE  # driving on after a wait timeout, and the partner reported late
     if inputs.new_survivor:
