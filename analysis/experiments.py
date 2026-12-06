@@ -211,6 +211,33 @@ def done_time(scout_rows: list[dict[str, str]]) -> float | None:
     return next((float(r["t"]) for r in scout_rows if r["state"] == "DONE"), None)
 
 
+def cut_times(done: dict[int, float | None], finishers: list[int]) -> tuple[dict[int, float], float]:
+    """Return when each robot's log stops counting, and when the mission ended.
+
+    The scouts keep logging after DONE until the runner stops Webots, and when it
+    stops them varies from run to run. Rows after the end would make the metrics
+    (wall gap, clearance, pose error, distance) differ slightly between two runs of
+    the same seed, so every metric uses only the rows up to these times.
+
+    Args:
+        done: Time of each robot's first DONE row in seconds, None if it never finished.
+        finishers: The robots that must reach DONE in this setup.
+
+    Returns:
+        ({robot id: cut time in s}, mission end in s). The mission ends when the last
+        finisher is DONE, or at the time limit if one never is. A robot's log is cut at
+        its own DONE or at the mission end, whichever is first (in T8 the broken-down
+        robot 2 never finishes, so it is cut at the mission end).
+    """
+    times = [done.get(r) for r in finishers]
+    if all(t is not None and t < TIME_LIMIT_S for t in times):
+        end = max(t for t in times if t is not None)
+    else:
+        end = TIME_LIMIT_S
+    cuts = {r: min(end, t if t is not None else math.inf) for r, t in done.items()}
+    return cuts, end
+
+
 def wait_time(scout_rows: list[dict[str, str]]) -> float | None:
     """Seconds a robot spent in WAIT_PARTNER (first to last such log row), or None if never.
 
@@ -261,8 +288,13 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     robot_ids = [r for r in (1, 2) if (results_dir / f"scout_{run_id}_r{r}.csv").exists()]
     if not robot_ids or not true_log.exists():
         return None
-    true = {r: motion_runs.load_run(true_log, r) for r in robot_ids}
-    scout = {r: read_csv(results_dir / f"scout_{run_id}_r{r}.csv") for r in robot_ids}
+    true_full = {r: motion_runs.load_run(true_log, r) for r in robot_ids}
+    scout_full = {r: read_csv(results_dir / f"scout_{run_id}_r{r}.csv") for r in robot_ids}
+    # Only the rows up to the end of the mission count (see cut_times), so the same
+    # seed always gives the same numbers, however late the runner stopped Webots.
+    cuts, mission_end = cut_times({r: done_time(scout_full[r]) for r in robot_ids}, run_experiments.finishers(setup))
+    true = {r: [p for p in true_full[r] if p[0] <= cuts[r]] for r in robot_ids}
+    scout = {r: [row for row in scout_full[r] if float(row["t"]) <= cuts[r]] for r in robot_ids}
     reports = [
         (float(row["t"]), float(row["x"]), float(row["y"]))
         for r in robot_ids
@@ -304,8 +336,11 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     if len(robot_ids) == 2:
         # Pairing sample i of both robots is only right because the supervisor logs both
         # robots in the same step; if that ever changes, the times must be matched instead.
-        n = min(len(true[1]), len(true[2]))
-        gaps = [math.dist(true[1][i][1:3], true[2][i][1:3]) for i in range(n)]
+        # Up to the mission end, not each robot's own DONE: the partner can still drive
+        # into a robot that already stands at its exit.
+        pair = {r: [p for p in true_full[r] if p[0] <= mission_end] for r in robot_ids}
+        n = min(len(pair[1]), len(pair[2]))
+        gaps = [math.dist(pair[1][i][1:3], pair[2][i][1:3]) for i in range(n)]
         collisions += count_episodes([g <= ROBOT_DIAMETER_M + TOUCH_CLEARANCE_M for g in gaps])
     hazard_entries = sum(
         count_episodes([cell_of(layout, x, y) in hazards for _, x, y, _ in true[r]]) for r in robot_ids

@@ -1,280 +1,289 @@
-# Experiments: draft for the report chapter "Experimental testing"
+# Experimental testing
 
-All numbers come from `results/summary.csv` and `results/summary_by_setup.csv`, which are
-produced by the commands at the end of this file. The charts are in `results/charts/`.
-**Headless Webots runs (R2025a, fast mode).** All three mazes were also run once in the
-Webots window and behaved the same.
+This chapter describes how the two scout robots were tested and what the tests show. All
+numbers come from `results/summary.csv` and `results/summary_by_setup.csv`; all charts are
+in `results/charts/`. The commands that produce them are listed at the end.
 
-**Main dataset: the realistic repeats T1R–T8R** (decided in the PR #22 review): T1–T8
-with extra sensor noise level 1 and random start offsets, so that the five seeds are
-genuinely different runs. The noise-free T1–T8 are kept as the reference: without
-extra noise the seed changes almost nothing (mission time spread < 0.1 s), so their
-"5 runs" are really one run repeated. The sections on T1–T8 below give the noise-free
-numbers; "Realistic repeats" shows that every conclusion holds with noise.
+## 1. Goals
 
-## Setup
+The tests answer three questions:
 
-- **Mazes:** `maze_a` (simple, 3 survivors, 2 hazards), `maze_b` (medium, 4 survivors,
-  2 hazards) and `maze_c` (complex, 5 survivors, 3 hazards). All have 30 cm corridors,
-  no loops and two entrances, A and B.
-- **Robots:** e-puck with 8 IR sensors, camera, wheel encoders, compass, 3 floor
-  sensors and radio. Both robots follow the right wall: robot 1 from A, robot 2 from B.
-- **Setups:**
+1. **Does the design work?** Do the robots find every survivor, cover the whole maze, avoid
+   the hazards and finish at the exits, on every maze and in every situation we planned
+   for (one robot, two robots with and without radio, a failed or late partner)?
+2. **What does each part contribute?** What does the second robot give, what does the radio
+   rule give, and how does P (PD) wall following compare with bang-bang control?
+3. **Where are the limits?** How fast can the robots drive, how much sensor noise and radio
+   loss do they tolerate, which controller terms are essential, and which situations break
+   the design?
 
-  | ID | Robots | Radio | Wall following | Question |
+## 2. Method
+
+### 2.1 Simulation and environment
+
+- **Simulator:** Webots R2025a, headless in fast mode (`scripts/run_experiments.py`). All
+  three mazes were also run in the normal Webots window and behaved the same.
+- **Mazes** (built for this project, 30 cm corridors, no loops, two entrances A and B):
+
+  | Maze | Size | Survivors | Hazards | Character |
   |---|---|---|---|---|
-  | T1 | 1 | off | P (PD) | Baseline: one robot drives the full round trip |
-  | T2 | 2 | off | P (PD) | What does a second robot give without cooperation? |
-  | T3 | 2 | on | P (PD) | What does the radio "half done" rule give? |
-  | T4 | 2 | on | bang-bang | P vs bang-bang (compare with T3) |
-  | T5 | (all runs) | | | Odometry estimate vs true position |
-  | T6 | 1 | on | P (PD) | Partner failure: what does the radio rule cost if robot 2 never comes? |
-  | T7 | 2 | on | P (PD) | Staggered start: robot 2 starts late, 6 s × run number (6–30 s) |
-  | T8 | 2 | on | P (PD) | Partner fails mid-mission: robot 2 stops and goes silent at 40 s |
+  | maze_a | small | 3 | 2 | simple |
+  | maze_b | medium | 4 | 2 | longer corridors |
+  | maze_c | large | 5 | 3 | most turns and dead ends |
 
-- **Runs:** 5 seeds per setup and maze, 105 runs for T1–T8 and 105 for T1R–T8R.
-  **Every noise-free run succeeded:** every survivor was reported, every corridor cell
-  was visited, every robot finished before the 300 s limit, and there were no
-  collisions and no hazard entries. With noise, 104 of 105 succeeded (T8R maze_c seed 3
-  missed the time limit, see "Realistic repeats").
-- **Mission time counts only runs that finished.** A run that stops at the 300 s limit
-  gets no mission time, so failures don't pull the means up.
-- **Measured from the logs:**
-  - Mission time: when the last robot reaches DONE.
-  - Time until every survivor is reported by either robot.
-  - Time until every corridor cell has been visited by either robot.
-  - Total true distance driven.
-  - Right-wall gap while hugging the wall.
-  - Odometry error.
+- **Robots:** two e-pucks using 8 IR distance sensors, the camera, both wheel encoders, a
+  compass, 3 floor sensors, the radio and the body LED. Both follow the right wall: robot 1
+  from entrance A, robot 2 from entrance B.
+- **Time limit:** 300 s simulated time per run.
 
-  The true positions come from the supervisor, and only the analysis uses them.
-- **Definitions to state next to the tables:**
-  - A run *succeeds* when every robot is DONE before 300 s, every survivor is
-    reported and every corridor cell is visited. (The runner's PASS/FAIL line checks
-    only the first two; the coverage comes from the true log in the analysis.)
-    Collisions and hazard entries are counted separately and don't make a run fail
-    (SPEC: entering a hazard is a mistake, not a failure). None of the 210 runs had any.
-  - **Which success the report uses: the team's.** Success needs every survivor to be
-    reported by *either* robot, because the mission is to find the survivors, not to
-    share them. The runner's PASS/FAIL line is stricter: it also requires *each* robot
-    to know every survivor (seen or received). The two differ only when radio messages
-    are lost (L25–L90: the summary counts 36/36 successes, the runner prints
-    `FAIL (allowed)` for 26 of 27). The report states the team definition and gives
-    "survivors known by both robots" as a separate measure of sharing.
-  - `survivors_found` in a scout log counts the survivors a robot *knows*: the ones it
-    saw plus the ones it received by radio. The `source` column of
-    `survivors_*.csv` tells them apart.
+### 2.2 Setups
 
-## Verification of the design
+**Verification setups** check the design and compare its parts. The **main dataset** is the
+realistic version **T1R–T8R**: each setup with extra sensor noise (level 1) and random start
+offsets (up to 3 cm and 0.1 rad), so that every seed is a genuinely different run. The same
+setups without noise and offsets (T1–T8) are kept as a **noise-free reference**.
 
-Setups T1–T8 check that the design works and compare its parts (summary column
-`kind` = `verification`).
+| ID | Robots | Radio | Wall following | Question |
+|---|---|---|---|---|
+| T1(R) | 1 | off | P (PD) | Baseline: one robot drives the full round trip |
+| T2(R) | 2 | off | P (PD) | What does a second robot give without cooperation? |
+| T3(R) | 2 | on | P (PD) | What does the radio "half done" rule give? |
+| T4(R) | 2 | on | bang-bang | P vs bang-bang (compare with T3) |
+| T5 | (all runs) | | | Odometry estimate vs true position (no runs of its own) |
+| T6(R) | 1 | on | P (PD) | Partner failure: robot 2 never comes |
+| T7(R) | 2 | on | P (PD) | Staggered start: robot 2 starts 6 s × seed late (6–30 s) |
+| T8(R) | 2 | on | P (PD) | Partner fails mid-mission: robot 2 stops and goes silent at 40 s |
 
-### Mission time, survivors and coverage (T1, T2, T3)
+**Experiments** change one setting at a time and may fail; a failure there is a result:
 
-Mean of 5 noise-free runs, in seconds. Their standard deviations are below 0.1 s, so they
-are not shown (with noise they are 0.2–0.7 s, see "Realistic repeats").
+| ID | Changed setting | Values | Based on | Mazes × seeds |
+|---|---|---|---|---|
+| V06–V16 | cruise speed | 0.06–0.16 m/s (default 0.08) | T3 | 3 × 2 |
+| W095, W125 | right-wall setpoint (raw IR) | 95, 125 (default 110) | T3 | 2 × 2 |
+| G05, G20 | P gain | 0.5×, 2× | T3 | 2 × 2 |
+| N1–N4 | extra sensor noise | levels 1–4 | T3 | 3 × 5 |
+| SV | survivors moved sideways in their dead ends | 4.5–15 cm from the wall | T3 | 3 × 5 |
+| SO | start offsets | up to 3 cm, 0.1 rad | T3 | 3 × 5 |
+| K000–K800 | P gain | 0×–8× | T3R | 2 × 2–3 |
+| H000–H200 | compass heading (damping) gain | 0×–2× | T3R | 2 × 2–5 |
+| L25–L90 | radio messages dropped on arrival | 25, 50, 90 % | T3R | 3 × 3 |
 
-| Maze | Setup | Mission time | All survivors reported | Full coverage | Total distance (m) |
+In total 437 runs: 105 noise-free verification runs, 105 realistic verification runs and
+227 experiment runs.
+
+### 2.3 Number of runs
+
+- **Verification:** 5 seeds per setup and maze.
+- **Sweeps:** 2 seeds per value. In T1R–T8R the spread between seeds was 0.2–0.7 s (2.6 s for
+  bang-bang on maze_c), far smaller than the effects the sweeps measure.
+- **Near a pass/fail boundary:** 3–5 seeds, because there the outcome itself can change with
+  the seed (T8R maze_c: 1 of 5 runs missed the time limit).
+- **Coarse to fine:** a new sweep starts with 1 seed per value to find where the behaviour
+  changes; the values around that point then get more seeds. No reported result rests on a
+  single run.
+- **Noise:** the e-puck model has no encoder noise and its IR noise can't be changed, so extra
+  noise is added in the controller (`sensing.py`). Each level roughly doubles the last: a
+  random encoder error per step, a systematic right-wheel scale error (0.5–4 %), random and
+  systematic compass error, and relative IR noise (2–20 %).
+
+### 2.4 Metrics
+
+All metrics are computed by `analysis/experiments.py` from the robots' logs and the
+supervisor's log of the true positions. Only the analysis uses the true positions; the
+robots never do.
+
+| Metric | Definition |
+|---|---|
+| Mission time | When the last robot that must finish reaches DONE (finished runs only) |
+| Time to all survivors | When the last survivor is first reported by either robot |
+| Time to full coverage | When the last corridor cell is first visited by either robot |
+| Coverage | Share of corridor cells visited (from the true positions) |
+| Total distance | True distance driven by all robots |
+| Wall gap | Distance from the robot's side to the right wall while it hugs the wall: mean and standard deviation (std) |
+| Closest to a wall | Smallest true clearance between robot and wall |
+| Collision | True clearance ≤ 2 mm, or the two robots touching |
+| Hazard entry | The robot's centre inside a hazard tile |
+| Odometry error | Distance between the odometry estimate and the true position |
+| Survivors known by both | Survivors that both robots know at the end (seen or received by radio) |
+
+- **Success** means every robot that must finish is DONE before 300 s, every survivor is
+  reported by the team (either robot) and every corridor cell is visited. The team
+  definition is used because the mission is to find the survivors, not to share them.
+  Collisions and hazard entries are counted separately and don't fail a run.
+- **Only the mission counts:** every metric uses the log rows up to each robot's DONE (or up
+  to the mission end, or 300 s, if it never finishes). The robots keep logging after DONE
+  until the runner stops Webots, and that moment varies; cutting the logs makes the same
+  seed give exactly the same numbers. This was checked: re-runs with logs of different
+  length gave identical summary rows, also on another team member's computer.
+- The bar charts show means only. The spread between seeds is given in the tables, because
+  error bars of 0.2–2.6 s would be invisible at the scale of the charts.
+
+### 2.5 Hypotheses
+
+- **H1:** A second robot cuts the time to find all survivors and to cover the maze, but
+  without radio not the mission time (T1 vs T2).
+- **H2:** The radio "half done" rule cuts the mission time and the total distance (T2 vs T3).
+- **H3:** P control keeps a steadier wall distance than bang-bang (T3 vs T4).
+- **H4:** The odometry error grows with the distance driven (T5).
+- **H5:** If the partner fails, the wait timeout lets the remaining robot still finish
+  (T6, T8).
+
+## 3. Verification of the design (main dataset T1R–T8R)
+
+**104 of 105 runs succeed.** Every survivor was reported, every corridor cell was visited
+and there were no collisions and no hazard entries in any of the 210 verification runs (with
+and without noise). The one failure is a T8R run in maze_c (section 3.3).
+
+### 3.1 Mission time, survivors and coverage (T1R, T2R, T3R)
+
+Charts: `mission_time_realistic.png`, `time_all_survivors.png`, `time_full_coverage.png`,
+`distance.png`. Mean ± std of 5 seeds, in seconds (distance in metres):
+
+| Maze | Setup | Mission time | All survivors reported | Full coverage | Total distance |
 |---|---|---|---|---|---|
-| maze_a | T1 | 173.7 | 150.1 | 148.8 | 9.29 |
-| maze_a | T2 | 173.8 | 70.4 | 69.1 | 18.57 |
-| maze_a | T3 | 94.1 | 70.4 | 69.1 | 9.47 |
-| maze_b | T1 | 228.2 | 156.6 | 201.7 | 12.24 |
-| maze_b | T2 | 228.2 | 92.2 | 92.4 | 24.48 |
-| maze_b | T3 | 118.9 | 92.2 | 92.4 | 12.43 |
-| maze_c | T1 | 249.3 | 196.9 | 211.4 | 12.85 |
-| maze_c | T2 | 249.4 | 76.8 | 91.3 | 25.71 |
-| maze_c | T3 | 129.2 | 76.8 | 91.3 | 13.04 |
+| maze_a | T1R | 175.1 ± 0.2 | 151.3 ± 0.3 | 150.0 ± 0.3 | 9.31 |
+| maze_a | T2R | 175.2 ± 0.3 | 70.7 ± 0.5 | 69.3 ± 0.5 | 18.60 |
+| maze_a | T3R | 94.5 ± 0.6 | 70.7 ± 0.5 | 69.3 ± 0.5 | 9.50 |
+| maze_b | T1R | 229.8 ± 0.4 | 157.9 ± 0.3 | 203.2 ± 0.3 | 12.27 |
+| maze_b | T2R | 229.9 ± 0.4 | 92.9 ± 0.4 | 92.8 ± 0.4 | 24.52 |
+| maze_b | T3R | 119.5 ± 0.3 | 92.9 ± 0.4 | 92.8 ± 0.4 | 12.45 |
+| maze_c | T1R | 251.3 ± 0.7 | 198.5 ± 0.7 | 213.2 ± 0.7 | 12.89 |
+| maze_c | T2R | 251.4 ± 0.4 | 77.2 ± 0.4 | 91.9 ± 0.5 | 25.75 |
+| maze_c | T3R | 130.1 ± 0.5 | 77.2 ± 0.4 | 91.9 ± 0.5 | 13.07 |
 
-Charts: `mission_time.png`, `time_all_survivors.png`, `time_full_coverage.png`, `distance.png`.
-
-- **T1 vs T2 (a second robot, no radio).**
-  - Mission time stays the same: without radio a robot can't know that its partner
+- **A second robot without radio (T1R vs T2R):**
+  - The mission time stays the same. Without radio a robot can't know that its partner has
     covered the other half, so each robot still drives the full round trip.
-  - The second robot halves the time until all survivors are found (−41 % to −61 %)
-    and until the maze is covered (−54 % to −57 %). The two robots search the two
-    halves at the same time.
-  - The total distance doubles: both robots drive everything.
-- **T2 vs T3 (radio "half done" rule).**
-  - Mission time drops by 46–48 % and total distance by 49 %. Each robot stops at the
-    other entrance as soon as the partner reports that its half is done.
-  - Time to find all survivors doesn't change: the radio doesn't make the search
-    faster, it ends the mission as soon as the search is complete.
-  - The robot that arrives first waits at most 9 s for its partner (maze_a: robot 1
-    arrives at 86 s and robot 2 at 94 s).
-- **Hypotheses (SPEC §11):** both confirmed. A second robot cuts the search time but
-  not the mission time without radio. The radio rule cuts the mission time and the
-  distance.
+  - The time until all survivors are found drops by 41–61 % and the time to full coverage
+    by 54–57 %: the two robots search the two halves at the same time.
+  - The total distance doubles, because both robots drive everything.
+  - **H1 confirmed.**
+- **The radio "half done" rule (T2R vs T3R):**
+  - Mission time drops by 46–48 % and total distance by 49 %. Each robot stops at the other
+    entrance as soon as the partner reports that its half is done.
+  - The time to find all survivors doesn't change: the radio doesn't make the search faster,
+    it ends the mission as soon as the search is complete.
+  - The robot that arrives first waits on average 2.4–7.6 s for its partner.
+  - **H2 confirmed.**
+- **Noise-free reference:** without noise and start offsets the same setups take 0.4–2 s
+  less (T1 173.7 / 228.2 / 249.3 s, T3 94.1 / 118.9 / 129.2 s on maze_a / b / c), with a
+  spread below 0.1 s. Every conclusion is the same (`mission_time.png`).
 
-### P vs bang-bang wall following (T3 vs T4)
+### 3.2 P vs bang-bang wall following (T3R vs T4R)
+
+Chart: `wall_gap.png`. Mean ± std of 5 seeds:
 
 | Maze | Mode | Mission time (s) | Gap mean (cm) | Gap std (cm) | Closest to a wall (cm) |
 |---|---|---|---|---|---|
-| maze_a | P (T3) | 94.1 | 2.44 | 0.11 | 2.14 |
-| maze_a | bang-bang (T4) | 104.8 | 2.25 | 0.53 | 0.74 |
-| maze_b | P (T3) | 118.9 | 2.45 | 0.10 | 2.13 |
-| maze_b | bang-bang (T4) | 126.3 | 2.21 | 0.53 | 0.73 |
-| maze_c | P (T3) | 129.2 | 2.44 | 0.12 | 2.13 |
-| maze_c | bang-bang (T4) | 140.3 | 2.13 | 0.62 | 0.69 |
+| maze_a | P (T3R) | 94.5 ± 0.6 | 2.44 | 0.11 | 2.02 |
+| maze_a | bang-bang (T4R) | 105.4 ± 0.4 | 2.20 | 0.58 | 0.61 |
+| maze_b | P (T3R) | 119.5 ± 0.3 | 2.45 | 0.11 | 2.09 |
+| maze_b | bang-bang (T4R) | 127.5 ± 0.6 | 2.18 | 0.58 | 0.57 |
+| maze_c | P (T3R) | 130.1 ± 0.5 | 2.44 | 0.11 | 2.08 |
+| maze_c | bang-bang (T4R) | 143.4 ± 2.6 | 2.06 | 0.65 | 0.64 |
 
-Chart: `wall_gap.png`.
+- **Steadier gap:** P control (really PD: the compass heading error adds damping, see
+  section 4.3) keeps the gap 5–6 times steadier than bang-bang (std 0.11 cm vs
+  0.58–0.65 cm).
+- **Further from the walls:** P control never comes closer than 2.0 cm to a wall, while
+  bang-bang swings to 0.6 cm. Neither mode touched a wall.
+- **Faster:** P control finishes 7–12 % sooner. Bang-bang zig-zags, which costs time: more
+  corrections, and the robot is more often at an angle when it reaches a turn. Bang-bang
+  also reacts more to noise (std of the mission time 2.6 s in maze_c).
+- **H3 confirmed:** P control is steadier, safer and faster.
 
-- **Steadier gap:** P control (really PD: the compass heading error adds damping) keeps
-  the gap 5 times steadier than bang-bang (std 0.11 cm vs 0.53–0.62 cm).
-- **Never close to a wall:** P control never comes closer than 2.1 cm to a wall, while
-  bang-bang swings to 0.7 cm. Neither mode touched a wall.
-- **Faster:** P control finishes 6–12 % sooner. Bang-bang zig-zags, which costs time:
-  more corrections, and the robot is more often at an angle when it reaches a turn.
-- **Hypothesis confirmed:** P control is steadier and faster.
+### 3.3 Partner failure (T6R, T8R)
 
-### Partner failure (T6)
+Mission time in seconds, mean ± std of 5 seeds:
 
-Robot 1 alone, radio on: it reaches B, waits for a "half done" message that never
-comes, gives up after the 30 s timeout and drives back to A.
+| Maze | T1R (alone, no radio) | T6R (partner never comes) | T8R (partner fails at 40 s) | T3R (partner works) |
+|---|---|---|---|---|
+| maze_a | 175.1 ± 0.2 | 205.0 ± 0.2 | 215.3 ± 0.4 | 94.5 ± 0.6 |
+| maze_b | 229.8 ± 0.4 | 260.1 ± 0.3 | 270.3 ± 0.6 | 119.5 ± 0.3 |
+| maze_c | 251.3 ± 0.7 | 281.0 ± 0.4 | 292.5 ± 0.3 (4/5) | 130.1 ± 0.5 |
 
-| Maze | T1 (no radio) | T6 (radio, partner failed) | T3 (radio, partner works) |
-|---|---|---|---|
-| maze_a | 173.7 | 203.7 | 94.1 |
-| maze_b | 228.2 | 258.3 | 118.9 |
-| maze_c | 249.3 | 279.4 | 129.2 |
+- **T6R: the cost of cooperating is the timeout.** Robot 1 reaches B, waits for a "half
+  done" message that never comes, gives up after the 30 s timeout and drives back to A.
+  T6R takes T1R + 30 s on every maze, with the same distance, and every run succeeds.
+- **T8R: a broken-down robot is also an obstacle.** At 40 s robot 2 stops and sends nothing
+  more. Robot 1 waits 30 s at B, then drives robot 2's half too. This takes about 10–12 s
+  longer than T6R: robot 1 has to get past robot 2, which stands still in a corridor (no
+  collisions). Survivors that robot 2 reported before the failure still count, because
+  robot 1 received them by radio.
+- **The margin in the large maze is thin.** In maze_c, T8R finishes at 292–293 s, only 7–8 s
+  before the limit, and one of five seeds missed it. A longer timeout, or a failure that
+  leaves the partner in a worse place, would make more runs fail. This is the trade-off of
+  the timeout value: long enough for a partner that is merely late (section 3.4), short
+  enough for one that has failed.
+- **H5 confirmed,** with the limit that the large maze has almost no time reserve.
 
-- **The cost of cooperating is exactly the timeout:** T6 = T1 + 30 s on every maze,
-  with the same distance. The mission still succeeds, so the fallback works.
-- **The margin is small in the large maze:** maze_c finishes at 279 s, 21 s before
-  the 300 s limit. A longer timeout or more survivor stops would make it fail. This
-  is the trade-off of the timeout value: long enough for a partner that is late
-  (see T7), short enough for a partner that has failed.
+### 3.4 Staggered start (T7R)
 
-### Partner fails during the mission (T8)
+Chart: `staggered_start.png`. Robot 2 starts 6, 12, 18, 24 or 30 s after robot 1 (seeds 1–5;
+each seed is one delay, so T7R is not averaged and has no bar in the bar charts). T3R is the
+point at 0 s.
 
-As T3, but at 40 s robot 2 breaks down: it stops its wheels and sends nothing more
-(it keeps logging, so its state stays frozen). Only robot 1 has to finish. Mission
-time in seconds (robot 1's finish), seed 1; the other seeds differ by at most 0.2 s:
-
-| Maze | T6 (partner never started) | T8 (partner fails at 40 s) |
-|---|---|---|
-| maze_a | 203.7 | 214.2 |
-| maze_b | 258.2 | 268.5 |
-| maze_c | 279.5 | 290.8 |
-
-- **All 15 runs succeed:** robot 1 waits 30 s at B, gives up and drives robot 2's half
-  as well, so every survivor is still found and every cell is visited.
-- **A broken-down robot is an obstacle:** T8 takes about 10.5 s longer than T6 on every
-  maze, and robot 1 drives about 0.2 m further (maze_a: 9.74 m vs 9.53 m). The extra
-  comes from getting past robot 2, which stands still in a corridor. There were no
-  collisions.
-- **Survivors already shared still count:** in maze_c robot 2 reported one survivor
-  (at 14.6 s) before it failed; robot 1 knew it from the radio.
-- **The margin gets thin:** maze_c finishes at 291 s, only 9 s before the 300 s limit.
-  A failure that leaves the partner in a worse place, or a longer timeout, could make
-  the large maze time out.
-
-### Staggered start (T7)
-
-Chart: `staggered_start.png`. Robot 2 starts 6, 12, 18, 24 or 30 s after robot 1
-(runs 1–5); T3 is the point at 0 s.
-
-**Design.** In T7 the run number (the runner's `--seeds` value) sets the delay:
-delay = 6 s × run number (`start_delay_s()` in `scripts/run_experiments.py`). The run
-number is also the random seed, but the seed only changes the sensor noise, which moves
-the mission time by less than 0.1 s (T1–T4, T6). So each delay is run once: repeating
-it with other seeds would give the same number again. Because the five runs are five
-different settings, T7 is not averaged: `summary_by_setup.csv` has one row per delay,
-and T7 has no bar in the bar charts (a mean with an error bar would mix a delay we
-chose with run-to-run spread). `staggered_start.png` shows it against the delay.
-
-| Maze | 0 s (T3) | 6 s | 12 s | 18 s | 24 s | 30 s |
+| Maze | 0 s (T3R) | 6 s | 12 s | 18 s | 24 s | 30 s |
 |---|---|---|---|---|---|---|
-| maze_a | 94.1 | 100.2 | 106.0 | 112.0 | 118.0 | 124.0 |
-| maze_b | 118.9 | 124.9 | 130.8 | 136.8 | 142.9 | 148.9 |
-| maze_c | 129.2 | 135.2 | 141.2 | 147.1 | 153.1 | 159.2 |
+| maze_a | 94.5 | 100.8 | 106.7 | 112.3 | 118.4 | 124.6 |
+| maze_b | 119.5 | 126.0 | 132.4 | 137.3 | 143.0 | 149.5 |
+| maze_c | 130.1 | 135.7 | 141.7 | 147.1 | 154.0 | 159.5 |
 
-- **Mission time grows by the delay, one to one:** the late robot's half takes as long
-  as before, and the mission ends when it arrives.
-- **Robot 1 waits longer at B:** about 8 s + the delay in maze_a. When the wait
-  reaches the 30 s timeout, robot 1 gives up and starts to drive back. A few seconds
-  later robot 2's "half done" arrives and robot 1 stops where it is (maze_a, 30 s:
-  timeout at 116 s, DONE at 124 s). This happens at 24 s and 30 s in maze_a and only
-  at 30 s in maze_b and maze_c, where the first robot's wait without delay is shorter
-  (3 s and 2.6 s instead of 8 s). It drove only about 0.15–0.6 m more, so the timeout
-  firing early costs almost nothing when the partner is merely late.
-- **Search time:** time until all survivors are found grows with the delay in maze_a
-  and maze_c, where robot 2's half holds the last survivor. In maze_b it stays at 92 s,
-  because robot 1 finds the last one.
+- **Mission time grows by the delay, one to one:** the late robot's half takes as long as
+  before, and the mission ends when it arrives.
+- **Robot 1 waits longer at B:** about the T3R wait plus the delay. When the wait reaches the
+  30 s timeout (maze_a from 24 s, maze_b and maze_c at 30 s), robot 1 starts to drive back;
+  a few seconds later robot 2's "half done" arrives and robot 1 stops where it is. So when
+  the partner is only late, the timeout firing costs almost nothing.
+- **Search time** grows with the delay in maze_a and maze_c, where robot 2's half holds the
+  last survivor. In maze_b it stays at 92–93 s, because robot 1 finds the last one.
 
-### Localisation accuracy (T5)
+### 3.5 Localisation accuracy (T5)
 
-Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated vs true path).
+Charts: `pose_error.png` (error over time), `trajectory_maze_*.png` (estimated vs true
+path), `odometry_vs_displacement.png`, `odometry_vs_driven.png`.
 
 - **Size of the error:**
-  - Mean odometry error over the 90 runs of T1–T7: 2.1–2.9 cm. Largest error in any run: 5.1 cm.
-  - The arrival check uses a radius of 30 cm and the next dead end is ≥ 60 cm away, so
-    the margin is about 6 times the worst error. The coloured-panel fallback (SPEC §6)
-    is not needed.
-- **Shape over a round trip:** the error grows on the way out (up to about 5 cm halfway)
-  and shrinks on the way back, to under 0.5 cm at the start (T1).
-  - The heading comes from the compass, so it doesn't drift. What is left is mainly a
-    small, constant error in the distance per wheel turn.
-  - A constant scale error makes the estimate a slightly stretched copy of the true
-    path, so the position error is proportional to the **distance from the start**,
-    not to the distance driven: it is back near 0 after *any* closed route.
-    `odometry_vs_displacement.png` shows this: without extra noise the error is about
-    2.4 cm per metre from the start, on a straight line.
-  - With radio the robots stop at the *other* entrance, close to the largest distance
-    from their start, so that is where the error is largest (4.5–4.7 cm in T3) and
-    where the 30 cm arrival radius matters.
-- **Survivor positions:** reported positions are on average 2.4 cm from the true
-  cylinder position.
+  - Noise-free: mean odometry error 2.3–2.8 cm per setup and maze; largest error in any run
+    5.1 cm.
+  - With noise (T1R–T8R): mean 2.3–3.2 cm; largest 8.6 cm. At the other entrance, where the
+    arrival check needs it, T3R has an error of 5.5 ± 1.6 cm.
+  - The arrival check uses a radius of 30 cm and the next dead end is at least 60 cm away,
+    so the margin is more than 3 times the worst error. The coloured-panel fallback planned
+    in the specification was not needed.
+- **Shape over a round trip:** the error grows on the way out (up to about 5 cm halfway) and
+  shrinks on the way back, to under 0.5 cm at the start (T1).
+  - The heading comes from the compass, so it doesn't drift. What remains is mainly a small,
+    constant error in the distance per wheel turn.
+  - A constant scale error makes the estimate a slightly stretched copy of the true path, so
+    the position error is proportional to the **distance from the start**, not to the
+    distance driven: it returns to near 0 after any closed route. Without extra noise it is
+    about 2.4 cm per metre from the start (`odometry_vs_displacement.png`).
+  - With radio the robots stop at the *other* entrance, near the largest distance from their
+    start, so that is where the error is largest.
+- **H4 partly confirmed:** the error grows, but with the distance from the start, not with
+  the distance driven.
+- **Survivor positions:** reported positions are on average 2.4 cm (noise-free) and 2.6 cm
+  (with noise) from the true cylinder position.
 
-### Realistic repeats (T1R–T8R): the main dataset
+### 3.6 Repeatability
 
-Chart: `mission_time_realistic.png` (mean ± std printed on the bars; T7R is left out, as
-T7, because each seed is another start delay). Mission time in seconds, mean ± std of 5
-seeds (finished runs only), with noise level 1 and start offsets of up to 3 cm and 0.1 rad:
+- Without extra noise the seeds change almost nothing (mission time std below 0.1 s): the
+  controller filters the e-puck model's own sensor noise (moving average of the IR readings,
+  3-reading hazard confirmation, compass-based turns).
+- With noise level 1 and start offsets the spread is real but small: 0.2–0.7 s (2.6 s for
+  bang-bang on maze_c). A start offset is corrected as soon as the robot finds the wall.
+- So the differences between results come from the mazes and the setups, not from chance.
+- The same seed gives exactly the same numbers (section 2.4).
 
-| Maze | T1R | T2R | T3R | T4R | T6R | T8R |
-|---|---|---|---|---|---|---|
-| maze_a | 175.1 ± 0.2 | 175.2 ± 0.3 | 94.5 ± 0.6 | 105.4 ± 0.4 | 205.0 ± 0.2 | 215.3 ± 0.4 |
-| maze_b | 229.8 ± 0.4 | 229.9 ± 0.4 | 119.5 ± 0.3 | 127.5 ± 0.6 | 260.1 ± 0.3 | 270.3 ± 0.6 |
-| maze_c | 251.3 ± 0.7 | 251.4 ± 0.4 | 130.1 ± 0.5 | 143.4 ± 2.6 | 281.0 ± 0.4 | 292.5 ± 0.3 (4/5) |
+## 4. Experiments
 
-- **104 of 105 runs succeed.** Every mean is 0.4–3 s above the noise-free one, and the
-  spread between seeds is now real but small (0.2–0.7 s; 2.6 s for bang-bang on maze_c,
-  which reacts more to noise).
-- **Every conclusion of T1–T8 holds:** the radio rule still halves the mission time
-  (maze_a 175 → 94 s), a second robot without radio still halves the search time but not
-  the mission time, P control is still faster and steadier than bang-bang (gap std
-  0.1 vs 0.6 cm), and T6 = T1 + 30 s still holds.
-- **The one failure confirms the thin margin of T8 in maze_c:** with robot 2 broken down
-  at 40 s, robot 1 must wait 30 s and drive both halves. Without noise that ended at
-  291 s; with noise one seed of five ended past the 300 s limit.
-- **Why the spread stays small:** the controller filters the noise (moving average of
-  the IR readings, 3-reading hazard confirmation, compass-based turns), and a start
-  offset is corrected as soon as the robot finds the wall. The variation between runs
-  comes from the mazes and the setups, not from chance.
-- **Limitation:** survivor positions are not varied in T1R–T8R; the experiment SV
-  (below) does that, and shows the main weakness of the design.
+Each experiment changes one setting and keeps everything else. The older experiments
+(speed, setpoint, P gain, noise, survivor placement, start offset) change T3 and have T3 as
+their reference point; the newer ones (gain sweeps, radio loss) change T3R, so they include
+the noise and the start offsets, and T3R is their reference.
 
-## Experiments
-
-Each experiment changes one setting of T3 (two robots, radio) and keeps everything
-else. A failure here is a result, not a bug (summary column `kind` = `experiment`).
-Settings equal to T3 are not run again; T3 is the reference point in every chart. The
-newer experiments (gain sweeps K/H, radio loss L) change one setting of T3R instead,
-so they include the noise and the start offsets; T3R is their reference.
-Without extra noise the runs are deterministic, so the sweeps use 2 seeds. The noise
-test uses 5, because there the seed changes the noise.
-
-**Seeds in the sweeps (note for the report).** Sweeps use 2 seeds: in the realistic
-repeats T1R–T8R (noise level 1 + start offsets) the spread between seeds was 0.2–0.7 s
-(2.6 s for bang-bang on maze_c), far smaller than the effects the sweeps measure. Near a
-pass/fail boundary we use 3–5 seeds, because there the outcome itself can change with
-the seed (T8R maze_c: 1 of 5 runs missed the 300 s limit). No reported result rests on a
-single run: a new sweep starts with 1 seed only to find where the behaviour changes, and
-the values around that point are then run with more seeds.
-
-### Cruise speed (V06–V16)
+### 4.1 Cruise speed (V06–V16)
 
 Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
 
@@ -282,7 +291,7 @@ Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
 |---|---|---|---|---|---|---|
 | Success (all mazes) | 6/6 | 15/15 | 6/6 | 6/6 | 0/6 | 0/6 |
 | Mission time maze_c (s) | 156.4 | 129.2 | 112.7 | 102.9 | – | – |
-| Gap std maze_c (cm) | 0.10 | 0.12 | 0.11 | 0.15 | 0.97 | 0.97 |
+| Gap std maze_c (cm) | 0.09 | 0.12 | 0.12 | 0.15 | 0.97 | 0.97 |
 | Closest wall maze_c (cm) | 2.21 | 2.13 | 2.07 | 1.96 | 2.02 | 2.02 |
 
 - **Faster works up to 0.12 m/s:** mission time drops by 20–23 % from 0.08 to 0.12 m/s.
@@ -296,66 +305,50 @@ Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
 - **Conclusion:** 0.08 m/s leaves a large margin. 0.12 m/s would be faster with the
   same reliability, but bang-bang (T4) was only tested at 0.08.
 
-### Wall setpoint and P gain (W095, W125, G05, G20; maze_a and maze_c)
+### 4.2 Wall setpoint and P gain (W095, W125, G05, G20; maze_a and maze_c)
 
 Charts: `setpoint_gap.png`, `gain_gap_std.png`.
 
 - **The setpoint sets the gap:** a right IR target of 95 / 110 / 125 gives a mean gap of
-  2.7 / 2.4 / 2.2 cm. Both ends make the gap less steady (std about 0.2 cm instead of
-  0.11), and 125 brings the robot to 1.8 cm from a wall. Mission time doesn't change
+  2.8 / 2.45 / 2.2 cm. Both ends make the gap less steady (std 0.17–0.21 cm instead of
+  0.10–0.12), and 125 brings the robot to 1.8 cm from a wall. Mission time doesn't change
   (within 0.1 s), so 110 is a good choice.
 - **The P gain hardly matters between half and double:** the gap std changes by at most
   0.02 cm. The full sweep below (0× to 8×) and the damping sweep show why.
 
-### Controller gains: P gain and damping (K000–K800, H000–H200; maze_b, with noise)
+### 4.3 Controller gains: P gain and damping (K000–K800, H000–H200; maze_b and maze_c, with noise)
 
 Chart: `gain_sweep.png`. One gain is changed at a time (the other stays at 1×), on T3R
-(noise level 1 + start offsets), 3 seeds each:
+(noise level 1 + start offsets). Each value has 2–3 seeds; the values at the pass/fail
+boundary (damping 0× and 0.1×) and T3R have 5. Gap std in cm (maze_b / maze_c) and runs
+that succeeded:
 
-| Gain factor | 0× | 0.25× | 0.5× | 1× (T3R) | 2× | 4× | 8× |
-|---|---|---|---|---|---|---|---|
-| P gain: success | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 | 3/3 |
-| P gain: gap std (cm) | 0.18 | 0.12 | 0.11 | 0.10 | 0.11 | 0.13 | 0.19 |
-| Damping: success | 0/3 | – | 3/3 | 3/3 | 3/3 | – | – |
-| Damping: gap std (cm) | 0.61 | – | 0.15 | 0.10 | 0.16 | – | – |
+| Factor | 0× | 0.1× | 0.25× | 0.5× | 1× (T3R) | 2× | 4× | 8× |
+|---|---|---|---|---|---|---|---|---|
+| P gain: success | 5/5 | – | 5/5 | 5/5 | 10/10 | 5/5 | 5/5 | 5/5 |
+| P gain: gap std | 0.19 / 0.20 | – | 0.12 / 0.15 | 0.11 / 0.11 | 0.11 / 0.11 | 0.11 / 0.12 | 0.13 / 0.14 | 0.19 / 0.24 |
+| Damping: success | **0/10** | 10/10 | 4/4 | 5/5 | 10/10 | 5/5 | – | – |
+| Damping: gap std | 0.60 / 0.68 | 0.36 / 0.45 | 0.31 / 0.34 | 0.16 / 0.18 | 0.11 / 0.11 | 0.16 / 0.17 | – | – |
 
-- **Without damping the wall following fails:** with the compass heading gain at 0, the
-  robots lose the wall, cover only 82 % of the maze and no run finishes.
-- **Without the P term it still works:** with the P gain at 0, every run succeeds; the
-  gap is only less steady (std 0.18 instead of 0.10 cm) and the robot comes to 1.8 cm
-  from a wall instead of 2.1 cm.
+- **Without damping the wall following fails, every time:** with the compass heading gain
+  at 0, all 10 runs (5 per maze) fail; the robots lose the wall and cover only 81 %
+  (maze_b) and 65 % (maze_c) of the maze.
+- **A little damping is enough:** already at 0.1× every one of 10 runs succeeds. The
+  boundary lies between 0× and 0.1×, and it doesn't depend on the seed or the maze. Less
+  damping makes the gap less steady (std 0.36–0.45 cm at 0.1× instead of 0.11), but the
+  mission still succeeds in about the same time (119–135 s).
+- **Without the P term it still works:** with the P gain at 0, all 5 runs succeed; the
+  gap is only less steady (std 0.19–0.20 instead of 0.11 cm) and the robot comes to
+  1.7–1.8 cm from a wall instead of 2.1 cm.
 - **So the compass damping does most of the work and the P term trims the gap.** The
   heading term keeps the robot parallel to the wall; the IR error then only has to
-  correct a slow drift. Large P gains (4×, 8×) start to oscillate (larger and more
-  varied gap std) but never fail in this range. No collisions in any run.
-- Mission time stays at 119–123 s whenever the run succeeds.
+  correct a slow drift. Large P gains start to oscillate (8×: std 0.19–0.24 cm, 1.8 cm
+  from a wall) but never fail up to 8×. The default (1×) is in the flat optimum (0.5×–2× give
+  the same std within 0.01 cm). No collisions in any run.
+- The two mazes agree on every value; maze_c (longer, more turns) has slightly larger
+  spreads.
 
-### Radio message loss (L25, L50, L90; with noise)
-
-Chart: `radio_loss.png`. Each message from the partner is dropped on arrival with the
-given probability (`RADIO_DROP_RATE`, own random generator seeded per run and robot), on
-T3R, 3 mazes × 3 seeds. The message format is unchanged.
-
-| Dropped | 0 % (T3R) | 25 % | 50 % | 90 % |
-|---|---|---|---|---|
-| Success (team, of 9) | 9 | 9 | 9 | 9 |
-| Mission time maze_b (s) | 119.5 | 120.6 | 121.6 | 130.1 |
-| Wait timeout fired | 0 | 0 | 0 | 0 |
-| Survivors known by both robots | 100 % | 78–83 % | 53–67 % | 33–42 % |
-
-- **The "half done" stop rule is robust to loss:** the status message, which carries the
-  flag, is repeated every second (`STATUS_PERIOD_S`), so even at 90 % loss it arrives
-  within a few seconds. The 30 s wait timeout never fired, and mission time grows by at
-  most 9 % (maze_b at 90 %).
-- **Survivor sharing is not:** a survivor message is sent only once. A lost one is never
-  repeated, so at 90 % loss both robots know only a third of the survivors. The team
-  still reports every survivor (each robot reports its own), so the mission succeeds by
-  the team definition, but a robot can't rely on its partner's list.
-- **For the report:** name this as a weakness. A fix would be to repeat the known
-  survivors in the status message; that changes the message content (SPEC §8 contract),
-  so it is future work unless the team decides otherwise.
-
-### Sensor noise (N1–N4)
+### 4.4 Sensor noise (N1–N4)
 
 Extra noise is added in the controller (`sensing.py`), because the E-puck PROTO has no
 encoder noise and doesn't expose its IR noise. Each level roughly doubles the last
@@ -382,13 +375,40 @@ noise (2–20 %). Charts: `noise_success.png`, `noise_final_error.png`,
 - **Odometry is not what breaks:** the final odometry error stays at 4–8 cm at every
   level, far below the 30 cm arrival radius. The weak point is the IR and compass noise
   in the wall follower, not the position estimate.
+- **The dip at level 4 in `noise_final_error.png` is not better odometry:** those runs fail
+  early, close to their start, and the error grows with the distance from the start.
 - **Error vs distance:** without extra noise, and up to level 2, the error grows on a
   straight line with the distance from the start (`odometry_vs_displacement.png`).
   Against the distance driven (`odometry_vs_driven.png`) it zig-zags: it shrinks each
   time the robot drives back towards the start, e.g. out of a dead end. At level 3 the line is steeper, because
   the systematic errors (wheel scale, compass bias) are larger.
 
-### Survivor placement and start pose (SV, SO)
+### 4.5 Radio message loss (L25, L50, L90; with noise)
+
+Chart: `radio_loss.png`. Each message from the partner is dropped on arrival with the
+given probability (`RADIO_DROP_RATE`, own random generator seeded per run and robot), on
+T3R, 3 mazes × 3 seeds. The message format is unchanged.
+
+| Dropped | 0 % (T3R) | 25 % | 50 % | 90 % |
+|---|---|---|---|---|
+| Success (team, of 9) | 9 | 9 | 9 | 9 |
+| Mission time maze_b (s) | 119.5 | 120.6 | 121.6 | 130.1 |
+| Wait timeout fired | 0 | 0 | 0 | 0 |
+| Survivors known by both robots | 100 % | 78–83 % | 53–67 % | 33–42 % |
+
+- **The "half done" stop rule is robust to loss:** the status message, which carries the
+  flag, is repeated every second (`STATUS_PERIOD_S`), so even at 90 % loss it arrives
+  within a few seconds. The 30 s wait timeout never fired, and mission time grows by at
+  most 9 % (maze_b at 90 %).
+- **Survivor sharing is not:** a survivor message is sent only once. A lost one is never
+  repeated, so at 90 % loss both robots know only a third of the survivors. The team
+  still reports every survivor (each robot reports its own), so the mission succeeds by
+  the team definition, but a robot can't rely on its partner's list.
+- **For the report:** name this as a weakness. A fix would be to repeat the known
+  survivors in the status message; that changes the message content (SPEC §8 contract),
+  so it is future work unless the team decides otherwise.
+
+### 4.6 Survivor placement and start pose (SV, SO)
 
 The seeds alone change only the sensor noise, so for these two setups the supervisor
 changes the scenario once at t = 0, at random from the seed (5 seeds per maze):
@@ -423,7 +443,7 @@ changes the scenario once at t = 0, at random from the seed (5 seeds per maze):
   Fixes would be a wider camera search (turn towards a red blob) and treating a red
   obstacle as "survivor", not "wall".
 
-### Rescue map (analysis only)
+### 4.7 Rescue map (analysis only)
 
 `analysis/rescue_map.py` turns the survivor reports into what rescuers would need:
 a floor plan with the reported survivors and the shortest walkable route to each one
@@ -432,7 +452,7 @@ is a breadth-first search over the layout grid with walls and hazards blocked. T
 robots themselves build no map. Every reported position lands in the right cell (the
 survivor position error is about 2.4 cm), so every route ends at the true survivor.
 
-## Observations made while testing (worth a paragraph in the report)
+## 5. Observations made during development
 
 - **Survivor in shadow:**
   - The first camera rule (red ≥ 120 and 60 above green and blue) missed a survivor
@@ -444,20 +464,55 @@ survivor position error is about 2.4 cm), so every route ends at the true surviv
   between its two left turns. "Half a cell" (15 cm) would never fire, so the threshold
   is 25 cm. Real corners are at least 60 cm apart.
 
-## How to reproduce
+## 6. Summary
+
+| Question | Result |
+|---|---|
+| Does the design work? | Yes: 104 of 105 realistic runs and all 105 noise-free runs succeed, with no collisions and no hazard entries |
+| H1: second robot, no radio | Search and coverage 41–61 % faster; mission time unchanged; distance doubled |
+| H2: radio "half done" rule | Mission time −46 to −48 %, total distance −49 % |
+| H3: P vs bang-bang | P gap 5–6× steadier (std 0.11 vs 0.58–0.65 cm), 7–12 % faster, never closer than 2.0 cm to a wall |
+| H4: odometry error | 2–3 cm on average, at most 8.6 cm; grows with the distance from the start, not with the distance driven |
+| H5: partner failure | The 30 s timeout lets robot 1 finish alone (T6R 15/15, T8R 14/15) |
+| Speed | Works up to 0.12 m/s (20–23 % faster than the default); fails above the wheel limit of 0.129 m/s |
+| Controller gains | Compass damping is essential (0×: 0/10, 0.1×: 10/10); the P gain never breaks the following (0×–8×) |
+| Sensor noise | Robust up to level 2; level 3 slower, level 4 breaks the wall following |
+| Radio loss | The stop rule works even at 90 % loss; survivor sharing degrades (33–42 % known by both) |
+
+**Limitations to state in the report:**
+
+1. **Survivors must lie in the robot's lane.** With survivors moved away from the wall (SV),
+   12 of 15 runs fail. Real victims would not lie against a wall, so this is the main
+   limitation. Fixes: turn towards a red blob seen off-lane, and treat a red obstacle as a
+   survivor, not as a wall.
+2. **Survivor messages are sent only once.** Under radio loss the robots' shared survivor
+   lists become incomplete. Fix: repeat the known survivors in the periodic status message
+   (a change of the message format).
+3. **The large maze has little time reserve** when the partner fails (T8R maze_c: 7–8 s, one
+   of five runs failed).
+4. **Everything was tested in simulation only,** with the noise we added; real e-pucks would
+   add wheel slip, lighting changes and radio effects that were not modelled.
+
+## 7. How to reproduce
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # 105 runs, about 30 min with 3 parallel Webots
+# noise-free verification T1-T8 (about 15 min with the default 6 parallel Webots)
+uv run python scripts/run_experiments.py --seeds 5
+# main dataset: realistic verification T1R-T8R
+uv run python scripts/run_experiments.py --setups T1R T2R T3R T4R T6R T7R T8R --seeds 5
+# experiments on T3
+uv run python scripts/run_experiments.py --setups V06 V10 V12 V14 V16 --seeds 2
+uv run python scripts/run_experiments.py --setups W095 W125 G05 G20 --layouts maze_a maze_c --seeds 2
+uv run python scripts/run_experiments.py --setups N1 N2 N3 N4 --seeds 5
+uv run python scripts/run_experiments.py --setups SV SO --seeds 5
+# experiments on T3R: gain sweeps (more seeds at the damping boundary) and radio loss
+uv run python scripts/run_experiments.py --layouts maze_b --setups K000 K025 K050 K200 K400 K800 H050 H200 --seeds 3
+uv run python scripts/run_experiments.py --layouts maze_b --setups H025 --seeds 2
+uv run python scripts/run_experiments.py --layouts maze_c --setups K000 K025 K050 K200 K400 K800 H025 H050 H200 --seeds 2
+uv run python scripts/run_experiments.py --layouts maze_b maze_c --setups H000 H010 --seeds 5
+uv run python scripts/run_experiments.py --setups L25 L50 L90 --seeds 3
+# analysis and charts
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
-# experiments (about 25 min):
-uv run python scripts/run_experiments.py --setups N1 N2 N3 N4 --seeds 5
-uv run python scripts/run_experiments.py --setups V06 V10 V12 V14 V16 --seeds 2
-uv run python scripts/run_experiments.py --setups W095 W125 G05 G20 --layouts maze_a maze_c --seeds 2
-uv run python scripts/run_experiments.py --setups SV SO --seeds 5
-# extended experiments on the realistic setups (noise level 1 + start offsets, about 20 min with 6 workers, the default):
-uv run python scripts/run_experiments.py --setups T1R T2R T3R T4R T6R T7R T8R --seeds 5
-uv run python scripts/run_experiments.py --layouts maze_b --setups K000 K025 K050 K200 K400 K800 H000 H050 H200 --seeds 3
-uv run python scripts/run_experiments.py --setups L25 L50 L90 --seeds 3
 ```

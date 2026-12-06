@@ -36,7 +36,7 @@ Realistic repeats and the sweeps built on them (noise level 1 + SO start offsets
     T1R..T8R    T1-T8 with noise level 1 and start offsets, so the seeds really
                 differ (verification; not in the default --setups)
     K000..K800  P gain x0 .. x8 on T3R (T3R is x1)
-    H000..H200  compass heading (damping) gain x0 .. x2 on T3R
+    H000..H200  compass heading (damping) gain x0 .. x2 on T3R (incl. x0.1, x0.25)
     L25..L90    25 / 50 / 90 % of received radio messages dropped, on T3R
 Settings equal to T3 (V08, W110, G10, N0) are not run again: T3 is the reference.
 Setup names have no "-", because the run id is split on it.
@@ -138,7 +138,7 @@ def _variant_of_t3r(extra: list[str]) -> dict:
 # Gain sweeps on T3R, one gain at a time (the other stays at x1; x1 is T3R itself).
 # K = P gain on the IR error, H = compass heading (damping) gain. The name gives the
 # factor in hundredths: K025 = x0.25.
-GAIN_FACTORS = {"K": (0.0, 0.25, 0.5, 2.0, 4.0, 8.0), "H": (0.0, 0.5, 2.0)}
+GAIN_FACTORS = {"K": (0.0, 0.25, 0.5, 2.0, 4.0, 8.0), "H": (0.0, 0.1, 0.25, 0.5, 2.0)}
 GAIN_SETTINGS = {"K": "P_GAIN_M_S_PER_IR", "H": "HEADING_GAIN_M_S_PER_RAD"}
 for _prefix, _factors in GAIN_FACTORS.items():
     for _factor in _factors:
@@ -353,6 +353,11 @@ def verdict(robot_rows: list[list[list[str]]], n_survivors: int) -> str:
     for robot, rows in enumerate(robot_rows, start=1):
         row = next((r for r in rows if len(r) > SURVIVORS_COLUMN and r[STATE_COLUMN] == "DONE"), None)
         if row is None:
+            # The runner stops Webots once the simulation reaches SIM_SECONDS, sometimes
+            # just before the scout logs DONE at the limit; that is the same failure.
+            last_t = float(rows[-1][TIME_COLUMN]) if rows and len(rows[-1]) > TIME_COLUMN else 0.0
+            if last_t >= SIM_SECONDS - 1.0:
+                return f"FAIL robot {robot} hit the time limit"
             return f"FAIL robot {robot} not DONE"
         if float(row[TIME_COLUMN]) >= SIM_SECONDS:
             return f"FAIL robot {robot} hit the time limit"
