@@ -72,7 +72,6 @@ class Scout:
         self.odometry = Odometry(start)
         self.follower = WallFollower()
         self.state = State.EXPLORE
-        self.start_delay_s = config.ROBOT_2_START_DELAY_S if self.robot_id == 2 else 0.0
         self.fail_at_s = config.ROBOT_2_FAIL_AT_S if self.robot_id == 2 else 0.0
         self.state_since_s = 0.0
         self.half_done = False  # reached the other entrance
@@ -150,7 +149,7 @@ class Scout:
         t_s = self.robot.getTime()
         pose = self.odometry.update(*self.sensors.encoders_rad(), self.sensors.heading_rad())
         if 0.0 < self.fail_at_s <= t_s:
-            # Simulated breakdown (T8): stand still and stay silent, but keep logging.
+            # Simulated breakdown: stand still and stay silent, but keep logging.
             self.set_wheels(0.0, 0.0)
             self.log_step(t_s, pose)
             return
@@ -225,8 +224,8 @@ class Scout:
         self.write_log_row(t_s, pose)  # every state change is logged, between the periodic rows
 
     def act(self, t_s: float) -> None:
-        if self.state not in (State.EXPLORE, State.AVOID_HAZARD) or t_s < self.start_delay_s:
-            self.set_wheels(0.0, 0.0)  # stopped, or the staggered start (T7)
+        if self.state not in (State.EXPLORE, State.AVOID_HAZARD):
+            self.set_wheels(0.0, 0.0)
             return
         readings = self.sensors.read(t_s, self.odometry.travelled_m)
         self.set_wheels(*self.follower.update(readings))

@@ -9,7 +9,7 @@ so the first time it reaches the goal it has found a shortest route.
 
 This is offline analysis only: the robots themselves build no map.
 Input: the layout files and results/reports_<run_id>_r<id>.csv of one run
-(default: the T3 seed 1 run of each maze). Output: results/charts/rescue_map_<maze>.png.
+(default: the T3R seed 1 run of each maze). Output: results/charts/rescue_map_<maze>.png.
 
 Usage:
     uv run python analysis/rescue_map.py
@@ -118,11 +118,11 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
 
 
 def main() -> int:
-    """Draw a rescue map per maze from its T3 seed 1 run."""
+    """Draw a rescue map per maze from its T3R seed 1 run."""
     out_dir = experiments.RESULTS_DIR / "charts"
     out_dir.mkdir(exist_ok=True)
     for layout_name in ("maze_a", "maze_b", "maze_c"):
-        draw(layout_name, f"{layout_name}-T3-01", out_dir / f"rescue_map_{layout_name}.png")
+        draw(layout_name, f"{layout_name}-T3R-01", out_dir / f"rescue_map_{layout_name}.png")
     print(f"rescue maps written to {out_dir.relative_to(ROOT)}/")
     return 0
 

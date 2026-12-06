@@ -1,9 +1,6 @@
 """Tests for comms.py: message building, encoding, decoding and filtering."""
 
 import json
-import random
-
-import pytest
 
 import comms
 
@@ -84,28 +81,3 @@ def test_is_new_place_merges_close_reports() -> None:
     assert not comms.is_new_place((0.95, 0.4), known, 0.25)
     assert comms.is_new_place((0.3, 0.3), known, 0.25)
     assert comms.is_new_place((0.3, 0.3), [], 0.25)
-
-
-def test_keep_message_keeps_everything_without_loss() -> None:
-    rng = random.Random(1)
-    assert all(comms.keep_message(rng, 0.0) for _ in range(100))
-
-
-def test_keep_message_drops_about_the_given_share() -> None:
-    """With drop rate 0.5 about half of many messages are dropped, and always the same ones per seed."""
-    rng_a, rng_b = random.Random(7), random.Random(7)
-    run_a = [comms.keep_message(rng_a, 0.5) for _ in range(2000)]
-    run_b = [comms.keep_message(rng_b, 0.5) for _ in range(2000)]
-    assert run_a == run_b
-    assert 0.45 < sum(run_a) / len(run_a) < 0.55
-    assert not any(comms.keep_message(rng_a, 1.0) for _ in range(100))
-
-
-def test_radio_drops_partner_messages_at_full_loss(monkeypatch: pytest.MonkeyPatch) -> None:
-    """RADIO_DROP_RATE = 1 loses every message from the partner, but the queue is still emptied."""
-    monkeypatch.setattr(comms.config, "RADIO_DROP_RATE", 1.0)
-    other = json.dumps(comms.make_message("status", 2, state="EXPLORE"))
-    receiver = FakeReceiver([other, other])
-    radio = comms.Radio(FakeEmitter(), receiver, robot_id=1, time_step_ms=32)  # pyright: ignore[reportArgumentType]
-    assert radio.receive_all() == []
-    assert receiver.getQueueLength() == 0

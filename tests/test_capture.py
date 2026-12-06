@@ -64,7 +64,7 @@ def test_worst_overlay_is_the_end_of_a_full_run() -> None:
 
 def test_capture_world_sets_the_supervisor_arguments() -> None:
     """The end-of-run pause is always off; the worst-case overlay also moves the supervisor's label away."""
-    world = 'controller "supervisor_logger"\n  controllerArgs [\n    "maze_a-T3-99"\n  ]\n'
+    world = 'controller "supervisor_logger"\n  controllerArgs [\n    "maze_a-T3R-99"\n  ]\n'
     robot = capture.capture_robot(Path("/out"), "1,20", 0.0, 0, True)
     text = capture.capture_world(world, robot, worst=True)
     assert f'"LABEL_Y={capture.OFF_SCREEN_Y}"' in text

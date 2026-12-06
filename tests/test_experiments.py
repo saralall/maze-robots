@@ -64,42 +64,12 @@ def test_aggregate_means_and_success_rate() -> None:
     """Means skip blank cells and the success rate counts "True" rows."""
     base = {
         "layout": "maze_a",
-        "setup": "T1",
+        "setup": "T1R",
         "kind": "verification",
         "collisions": "0",
         "hazard_entries": "0",
         "hazards_reported": "2",
         "n_hazards": "2",
-        "time_all_survivors_s": "",
-        "time_full_coverage_s": "",
-        "distance_total_m": "1",
-        "mean_pose_error_m": "0.1",
-        "final_pose_error_m": "0.1",
-        "survivor_pos_error_m": "",
-        "min_clearance_cm": "2",
-        "gap_mean_cm": "2.4",
-        "gap_std_cm": "0.2",
-        "wait_partner_s": "",
-        "robot2_delay_s": "0.0",
-    }
-    rows = [{**base, "success": "True", "time_s": "100"}, {**base, "success": "False", "time_s": ""}]
-    (row,) = experiments.aggregate(as_read(rows)).to_dict("records")
-    assert row["success_rate"] == 0.5
-    assert row["time_s_mean"] == 100.0
-    assert row["time_s_std"] == ""
-
-
-def test_aggregate_keeps_each_start_delay_apart() -> None:
-    """T7 runs with different start delays are separate groups, not one mean with a big std."""
-    base = {
-        "layout": "maze_a",
-        "setup": "T7",
-        "kind": "verification",
-        "collisions": "0",
-        "hazard_entries": "0",
-        "hazards_reported": "2",
-        "n_hazards": "2",
-        "success": "True",
         "time_all_survivors_s": "",
         "time_full_coverage_s": "",
         "distance_total_m": "1",
@@ -111,14 +81,16 @@ def test_aggregate_keeps_each_start_delay_apart() -> None:
         "gap_std_cm": "0.2",
         "wait_partner_s": "",
     }
-    rows = [{**base, "robot2_delay_s": "12.0", "time_s": "106"}, {**base, "robot2_delay_s": "6.0", "time_s": "100"}]
-    groups = experiments.aggregate(as_read(rows)).to_dict("records")
-    assert [(g["robot2_delay_s"], g["time_s_mean"], g["runs"]) for g in groups] == [(6.0, 100.0, 1), (12.0, 106.0, 1)]
+    rows = [{**base, "success": "True", "time_s": "100"}, {**base, "success": "False", "time_s": ""}]
+    (row,) = experiments.aggregate(as_read(rows)).to_dict("records")
+    assert row["success_rate"] == 0.5
+    assert row["time_s_mean"] == 100.0
+    assert row["time_s_std"] == ""
 
 
 def test_hazards_reported_counts_tiles_with_an_own_report(tmp_path: Path) -> None:
     """An own hazard report near a hazard tile counts; a received one and a far one don't."""
-    run_id = "maze_a-T3-01"
+    run_id = "maze_a-T3R-01"
     layout = experiments.load_maze_layout("maze_a")
     tiles = [experiments.gen_maze.cell_center_m(layout, *c) for c in experiments.gen_maze.cells_with(layout, "H")]
     (x0, y0), (x1, y1) = tiles
@@ -144,7 +116,7 @@ def test_cut_times_end_at_done_or_mission_end() -> None:
     """Each robot's log ends at its own DONE, or at the mission end if it never finishes."""
     cuts, end = experiments.cut_times({1: 86.0, 2: 94.0}, [1, 2])
     assert end == 94.0 and cuts == {1: 86.0, 2: 94.0}
-    # T8: robot 2 broke down and never finishes; only robot 1 must.
+    # Robot 2 broke down and never finishes; only robot 1 must.
     cuts, end = experiments.cut_times({1: 214.0, 2: None}, [1])
     assert end == 214.0 and cuts == {1: 214.0, 2: 214.0}
     # A failed run (DONE only at the time limit, or never): everything up to 300 s.

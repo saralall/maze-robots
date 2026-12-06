@@ -5,7 +5,7 @@ written to results/summary.csv, and a table of means per layout and setup,
 written to results/summary_by_setup.csv. scripts/run_experiments.py produces the
 logs; analysis/plots.py draws the charts from the summary.
 
-Inputs per run (run id e.g. "maze_b-T2-03"):
+Inputs per run (run id e.g. "maze_b-T2R-03"):
     results/true_<run_id>.csv          supervisor: true pose of each robot every 0.1 s
     results/scout_<run_id>_r<id>.csv   scout: estimated pose, state, counters
     results/reports_<run_id>_r<id>.csv    scout: one row per survivor or hazard place it knows
@@ -30,24 +30,19 @@ Metrics (per run):
                          hazard tiles of the maze / tiles with an own hazard report
                          (either robot) within SURVIVOR_MATCH_M of the tile centre.
     mean_pose_error_m / max_pose_error_m / final_pose_error_m
-                         odometry estimate vs true position (T5).
+                         odometry estimate vs true position.
     gap_mean_cm / gap_std_cm
                          gap between the body and the right wall while hugging it
                          (heading along a corridor, gap below 6 cm): how steady the
-                         wall following is (T4, P vs bang-bang).
-    robot2_delay_s       how late robot 2 started (T7; 0 in the other setups).
+                         wall following is (PD vs bang-bang).
     wait_partner_s       longest time a robot stood in WAIT_PARTNER at the other
-                         entrance (T3, T6, T7, T8); blank if no robot waited.
-    robot2_fail_s        when robot 2 broke down (T8; 0 in the other setups). Then
-                         only robot 1 must reach DONE, and time_s is its finish.
-    kind                 "verification" (T1-T8: does the design work?) or
-                         "experiment" (V*, W*, G*, N*: one setting of T3 varied).
-    cruise_speed_m_s, right_target_ir, p_gain
-                         the scout settings of the run (override or config default).
-    noise_level          extra sensor noise level (N1-N4; 1 in the realistic setups; 0 = none).
-    heading_gain         compass heading (damping) gain in m/s per rad (H sweep).
-    radio_drop_rate      share of received radio messages dropped (L sweep; 0 = none).
-    start_offsets        True if the supervisor shifted the start poses (SO, *R, K, H, L).
+                         entrance; blank if no robot waited.
+    robot2_fail_s        when robot 2 broke down (0 if it never did). Then only
+                         robot 1 must reach DONE, and time_s is its finish.
+    kind                 "verification" (does the design work?) or "experiment"
+                         (survivors moved off the wall: a failure is a result).
+    noise_level          extra sensor noise level (1 in the realistic setups; 0 = none).
+    start_offsets        True if the supervisor shifted the start poses.
 
 True positions are used here only, for judging; the robots never see them.
 
@@ -118,16 +113,10 @@ SUMMARY_COLUMNS = (
     "min_clearance_cm",
     "gap_mean_cm",
     "gap_std_cm",
-    "robot2_delay_s",
     "wait_partner_s",
     "robot2_fail_s",
     "kind",
-    "cruise_speed_m_s",
-    "right_target_ir",
-    "p_gain",
     "noise_level",
-    "heading_gain",
-    "radio_drop_rate",
     "start_offsets",
 )
 
@@ -336,7 +325,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
             return []
         return [tuple(row) for row in own.loc[own["type"] == kind, ["t", "x", "y"]].to_numpy().tolist()]
 
-    # Mission time: the last robot to finish. After a breakdown (T8) robot 2 never
+    # Mission time: the last robot to finish. After a breakdown robot 2 never
     # finishes, so only robot 1 counts.
     done = [done_time(scout[r]) for r in robot_ids if r in run_experiments.finishers(setup)]
     # A scout also goes to DONE when the time is up; that is no finish.
@@ -344,7 +333,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     time_s = max(done) if finished else None  # pyright: ignore[reportArgumentType]
 
     # Survivors.
-    # The supervisor writes the true positions if it moved the survivors (setup SV).
+    # The supervisor writes the true positions if it moved the survivors.
     moved = read_csv(results_dir / f"survivors_true_{run_id}.csv")
     if not moved.empty:
         true_survivors = [tuple(xy) for xy in moved[["x", "y"]].to_numpy().tolist()]
@@ -422,16 +411,10 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "min_clearance_cm": rounded(min_clearance * 100, 2),
         "gap_mean_cm": rounded(statistics.fmean(gaps) * 100 if gaps else None, 3),
         "gap_std_cm": rounded(statistics.pstdev(gaps) * 100 if gaps else None, 3),
-        "robot2_delay_s": run_experiments.start_delay_s(setup, int(seed)),
         "wait_partner_s": rounded(max(waits) if waits else None, 2),
         "robot2_fail_s": run_experiments.robot2_fail_s(setup),
         "kind": run_experiments.kind(setup),
-        "cruise_speed_m_s": run_experiments.setting(setup, "CRUISE_SPEED_M_S"),
-        "right_target_ir": run_experiments.setting(setup, "RIGHT_TARGET_IR"),
-        "p_gain": run_experiments.setting(setup, "P_GAIN_M_S_PER_IR"),
         "noise_level": run_experiments.SETUPS[setup].get("noise_level", 0),
-        "heading_gain": run_experiments.setting(setup, "HEADING_GAIN_M_S_PER_RAD"),
-        "radio_drop_rate": run_experiments.setting(setup, "RADIO_DROP_RATE"),
         "start_offsets": bool(run_experiments.SETUPS[setup].get("start_offsets")),
     }
 
@@ -452,19 +435,16 @@ AGGREGATED_METRICS = (
 
 
 def aggregate(summary: pd.DataFrame) -> pd.DataFrame:
-    """Means and standard deviations per (layout, setup, robot 2 delay) for the report tables.
+    """Means and standard deviations per layout and setup for the report tables.
 
-    The delay is part of the group because T7 gives each run its own start delay: a mean
-    over different delays would mix a chosen setting with run-to-run spread. Empty
-    metrics (e.g. no mission time in a failed run) are left out of the mean.
+    Empty metrics (e.g. no mission time in a failed run) are left out of the mean.
     """
     rows = []
-    for (layout, setup, _), group in summary.groupby(["layout", "setup", "robot2_delay_s"]):
+    for (layout, setup), group in summary.groupby(["layout", "setup"]):
         row = {
             "layout": layout,
             "setup": setup,
             "kind": group["kind"].iloc[0],
-            "robot2_delay_s": float(group["robot2_delay_s"].iloc[0]),
             "runs": len(group),
             "success_rate": round(group["success"].mean(), 3),
             "collisions": int(group["collisions"].sum()),

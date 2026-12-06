@@ -4,24 +4,17 @@ For each run it writes a temporary copy of the maze world with the run's setting
 controller arguments, runs Webots in fast mode until the scouts are DONE or the time
 limit is logged, and prints PASS/FAIL. The files in worlds/ are never touched.
 
-Setups (verification of the design):
-    T1  robot 1 alone, no radio            T2  two robots, no radio
-    T3  two robots with radio              T4  as T3 with bang-bang instead of P
-    T6  robot 1 alone with radio (partner failed: it waits at B until the timeout)
-    T7  as T3, robot 2 starts 6 s x seed late
-    T8  as T3, robot 2 breaks down at 40 s (only robot 1 must finish)
-    T1R..T8R  the same with noise level 1 and start offsets (the main dataset)
-Experiments (one setting of T3 or T3R varied; a failure is a result, "FAIL (allowed)"):
-    V06..V16  cruise speed 0.06..0.16 m/s       W095, W125  right-wall setpoint
-    G05, G20  P gain x0.5 / x2                   N1..N4      extra sensor noise levels
-    SV        survivors moved sideways           SO          start offsets
-    K000..K800 P gain x0..x8 on T3R              H000..H200  damping gain x0..x2 on T3R
-    L25..L90  share of radio messages lost, on T3R
-T5 (odometry vs true position) needs no runs: every run logs both.
+Setups (R = realistic: noise level 1 on the sensors and random start offsets):
+    T1R  robot 1 alone, no radio            T2R  two robots, no radio
+    T3R  two robots with radio              T4R  as T3R with bang-bang instead of PD
+    T8R  as T3R, robot 2 breaks down at 40 s (only robot 1 must finish)
+    SV   two robots with radio, no extra noise, survivors moved away from the wall
+         (an experiment: a failure is a result, "FAIL (allowed)")
+Odometry vs true position needs no runs of its own: every run logs both.
 
-Run id: <layout>-<setup>-<seed:02d>, e.g. maze_b-T2-03 (setup names have no "-").
+Run id: <layout>-<setup>-<seed:02d>, e.g. maze_b-T2R-03 (setup names have no "-").
 Usage:
-    uv run python scripts/run_experiments.py --layouts maze_a --setups T3 --seeds 1
+    uv run python scripts/run_experiments.py --layouts maze_a --setups T3R --seeds 1
 """
 
 import argparse
@@ -38,134 +31,39 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-sys.path.insert(0, str(ROOT / "controllers" / "scout"))
 
-import config as scout_config  # the scout's defaults, for the summary columns
-import gen_maze  # found via the sys.path lines above
+import gen_maze  # found via the sys.path line above
 
 RESULTS_DIR = ROOT / "results"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")
 # solo: robot 2 is taken out of the world; overrides: NAME=VALUE settings for the scouts.
+RADIO_P = ["RADIO_ENABLED=1", "MODE=p"]
+# Noise level 1: encoder noise is per 32 ms step, in which a wheel turns about 0.12 rad
+# at 0.08 m/s. Without noise and start offsets the seeds change almost nothing (spread
+# < 0.1 s), so five runs would be one run repeated.
+NOISE = [
+    "NOISE_ENC_STD_RAD=0.002",
+    "WHEEL_SCALE_ERROR=0.005",
+    "COMPASS_NOISE_STD_RAD=0.01",
+    "COMPASS_BIAS_RAD=0.005",
+    "IR_NOISE_REL=0.02",
+]
+START_OFFSETS = ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"]
 SETUPS = {
-    "T1": {"solo": True, "overrides": ["RADIO_ENABLED=0", "MODE=p"]},
-    "T2": {"solo": False, "overrides": ["RADIO_ENABLED=0", "MODE=p"]},
-    "T3": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"]},
-    "T4": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=bang_bang"]},
-    "T6": {"solo": True, "overrides": ["RADIO_ENABLED=1", "MODE=p"]},
-    "T7": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "delay_per_seed_s": 6.0},
-    "T8": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "robot_2_fail_at_s": 40.0},
-}
-T3_OVERRIDES = SETUPS["T3"]["overrides"]
-# Extra sensor noise per level; each level roughly doubles the last. Encoder noise is
-# per 32 ms step, in which a wheel turns about 0.12 rad at 0.08 m/s.
-NOISE_LEVELS = {
-    1: {
-        "NOISE_ENC_STD_RAD": 0.002,
-        "WHEEL_SCALE_ERROR": 0.005,
-        "COMPASS_NOISE_STD_RAD": 0.01,
-        "COMPASS_BIAS_RAD": 0.005,
-        "IR_NOISE_REL": 0.02,
-    },
-    2: {
-        "NOISE_ENC_STD_RAD": 0.005,
-        "WHEEL_SCALE_ERROR": 0.01,
-        "COMPASS_NOISE_STD_RAD": 0.02,
-        "COMPASS_BIAS_RAD": 0.01,
-        "IR_NOISE_REL": 0.05,
-    },
-    3: {
-        "NOISE_ENC_STD_RAD": 0.01,
-        "WHEEL_SCALE_ERROR": 0.02,
-        "COMPASS_NOISE_STD_RAD": 0.05,
-        "COMPASS_BIAS_RAD": 0.02,
-        "IR_NOISE_REL": 0.1,
-    },
-    4: {
-        "NOISE_ENC_STD_RAD": 0.02,
-        "WHEEL_SCALE_ERROR": 0.04,
-        "COMPASS_NOISE_STD_RAD": 0.1,
-        "COMPASS_BIAS_RAD": 0.04,
-        "IR_NOISE_REL": 0.2,
+    "T1R": {"solo": True, "overrides": ["RADIO_ENABLED=0", "MODE=p", *NOISE]},
+    "T2R": {"solo": False, "overrides": ["RADIO_ENABLED=0", "MODE=p", *NOISE]},
+    "T3R": {"solo": False, "overrides": [*RADIO_P, *NOISE]},
+    "T4R": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=bang_bang", *NOISE]},
+    "T8R": {"solo": False, "overrides": [*RADIO_P, *NOISE], "robot_2_fail_at_s": 40.0},
+    "SV": {
+        "solo": False,
+        "overrides": RADIO_P,
+        "exploratory": True,
+        "supervisor_overrides": ["VARY_SURVIVORS=1"],
     },
 }
-for _speed in (0.06, 0.10, 0.12, 0.14, 0.16):
-    SETUPS[f"V{round(_speed * 100):02d}"] = {
-        "solo": False,
-        "overrides": [*T3_OVERRIDES, f"CRUISE_SPEED_M_S={_speed}"],
-        "exploratory": True,
-    }
-for _target in (95, 125):
-    SETUPS[f"W{_target:03d}"] = {
-        "solo": False,
-        "overrides": [*T3_OVERRIDES, f"RIGHT_TARGET_IR={_target}.0"],
-        "exploratory": True,
-    }
-for _name, _factor in (("G05", 0.5), ("G20", 2.0)):
-    SETUPS[_name] = {
-        "solo": False,
-        "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"],
-        "exploratory": True,
-    }
-SETUPS["SV"] = {
-    "solo": False,
-    "overrides": T3_OVERRIDES,
-    "exploratory": True,
-    "supervisor_overrides": ["VARY_SURVIVORS=1"],
-}
-SETUPS["SO"] = {
-    "solo": False,
-    "overrides": T3_OVERRIDES,
-    "exploratory": True,
-    "start_offsets": True,
-    "supervisor_overrides": ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"],
-}
-for _level, _noise in NOISE_LEVELS.items():
-    SETUPS[f"N{_level}"] = {
-        "solo": False,
-        "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
-        "exploratory": True,
-        "noise_level": _level,
-    }
-# Realistic repeats: without noise and start offsets the seeds change almost nothing
-# (T3 spread < 0.1 s), so five runs would be one run repeated.
-NOISY_OVERRIDES = [f"{k}={v}" for k, v in NOISE_LEVELS[1].items()]
-START_OFFSET_OVERRIDES = SETUPS["SO"]["supervisor_overrides"]
-for _name in ("T1", "T2", "T3", "T4", "T6", "T7", "T8"):
-    SETUPS[f"{_name}R"] = {
-        **SETUPS[_name],
-        "overrides": [*SETUPS[_name]["overrides"], *NOISY_OVERRIDES],
-        "supervisor_overrides": START_OFFSET_OVERRIDES,
-        "noise_level": 1,
-        "realistic": True,
-        "start_offsets": True,
-    }
-T3R_OVERRIDES = SETUPS["T3R"]["overrides"]
-
-
-def _variant_of_t3r(extra: list[str]) -> dict:
-    """Return an exploratory setup that is T3R plus the given scout overrides."""
-    return {
-        "solo": False,
-        "overrides": [*T3R_OVERRIDES, *extra],
-        "supervisor_overrides": START_OFFSET_OVERRIDES,
-        "noise_level": 1,
-        "exploratory": True,
-        "start_offsets": True,
-    }
-
-
-# Gain sweeps on T3R, one gain at a time; the name gives the factor in hundredths (K025 = x0.25).
-GAIN_FACTORS = {"K": (0.0, 0.25, 0.5, 2.0, 4.0, 8.0), "H": (0.0, 0.1, 0.25, 0.5, 2.0)}
-GAIN_SETTINGS = {"K": "P_GAIN_M_S_PER_IR", "H": "HEADING_GAIN_M_S_PER_RAD"}
-for _prefix, _factors in GAIN_FACTORS.items():
-    for _factor in _factors:
-        _name = GAIN_SETTINGS[_prefix]
-        SETUPS[f"{_prefix}{round(_factor * 100):03d}"] = _variant_of_t3r(
-            [f"{_name}={getattr(scout_config, _name) * _factor:.6f}"]
-        )
-# Radio message loss on T3R: L25 drops 25 % of the received messages.
-for _percent in (25, 50, 90):
-    SETUPS[f"L{_percent}"] = _variant_of_t3r([f"RADIO_DROP_RATE={_percent / 100}"])
+for _name in ("T1R", "T2R", "T3R", "T4R", "T8R"):
+    SETUPS[_name].update(supervisor_overrides=START_OFFSETS, noise_level=1, start_offsets=True)
 RUN_MEMORY_GB = 0.6  # one run peaked at about 0.46 GB
 # Even headless, every Webots connects to an X display to draw the robot cameras: 15 on
 # the desktop's display crashed it, 6 were safe. --xvfb gives the batch its own display
@@ -235,22 +133,8 @@ ROBOT_LINE = 'controller "scout"\n'
 
 
 def run_id_for(layout: str, setup: str, seed: int) -> str:
-    """Build the shared run id, e.g. "maze_b-T2-03"."""
+    """Build the shared run id, e.g. "maze_b-T2R-03"."""
     return f"{layout}-{setup}-{seed:02d}"
-
-
-def start_delay_s(setup: str, seed: int) -> float:
-    """Return robot 2's start delay in seconds for a setup and seed (0 if it starts at once)."""
-    return SETUPS[setup].get("delay_per_seed_s", 0.0) * seed
-
-
-def setting(setup: str, name: str) -> float:
-    """Return a scout setting's value in a setup: its override, else the config.py default."""
-    for item in SETUPS[setup]["overrides"]:
-        key, value = item.split("=", 1)
-        if key == name:
-            return float(value)
-    return float(getattr(scout_config, name))
 
 
 def kind(setup: str) -> str:
@@ -275,8 +159,6 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
     run_id = run_id_for(layout, setup, seed)
     spec = SETUPS[setup]
     overrides = [f"RUN_ID={run_id}", f"SEED={seed}", *spec["overrides"]]
-    if "delay_per_seed_s" in spec:
-        overrides.append(f"ROBOT_2_START_DELAY_S={start_delay_s(setup, seed)}")
     if robot2_fail_s(setup) > 0:
         overrides.append(f"ROBOT_2_FAIL_AT_S={robot2_fail_s(setup)}")
     text = (ROOT / "worlds" / f"{layout}.wbt").read_text(encoding="utf-8")
@@ -295,7 +177,7 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
     if SUPERVISOR_LINE not in text:
         raise ValueError(f"{layout} has no supervisor_logger")
     # Nobody watches a headless run, so its demo visuals are switched off unless asked for.
-    # The seed picks the supervisor's scenario variation (SV, SO); unused otherwise.
+    # The seed picks the supervisor's scenario variation (start offsets, survivors off the wall).
     supervisor_args = [
         f"RUN_ID={run_id}",
         f"VISUALS={int(visuals)}",
@@ -418,9 +300,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--setups",
         nargs="+",
-        default=[s for s in SETUPS if kind(s) == "verification" and not SETUPS[s].get("realistic")],
+        default=[s for s in SETUPS if kind(s) == "verification"],
         choices=list(SETUPS),
-        help="default: the verification setups T1-T8",
+        help="default: every setup except SV",
     )
     parser.add_argument("--seeds", type=int, default=5, help="runs per setup and layout (seeds 1..N)")
     parser.add_argument("--first-seed", type=int, default=1, help="first seed (to add runs later)")

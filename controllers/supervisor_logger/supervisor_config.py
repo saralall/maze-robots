@@ -44,15 +44,15 @@ FOUND_COLOR = (0.0, 0.8, 0.0)
 FOUND_MARKER_RADIUS_M = 0.03  # as wide as the survivor cylinder
 FOUND_MARKER_HEIGHT_M = 0.15  # the cylinder is 0.1 m tall
 
-# --- scenario variation at t = 0 (experiments SV and SO; off by default)
+# --- scenario variation at t = 0 (experiments only; off by default)
 SEED = 0
-# SV: each survivor moves to a random distance from the right wall of its dead end.
+# Survivors off the wall: each survivor moves to a random distance from the right wall of its dead end.
 # 0.045 m is where gen_maze puts it (in the lane of a right-wall follower); 0.15 m is the
 # middle of a 30 cm corridor.
 VARY_SURVIVORS = False
 SURVIVOR_LANE_MIN_M = 0.045
 SURVIVOR_LANE_MAX_M = 0.15
-# SO: shift each robot by up to this much in x and y and turn it by up to this much.
+# Start offsets (the realistic runs): shift each robot by up to this much in x and y and turn it by up to this much.
 # The robots still think they start at START_POSES, so odometry starts with exactly the
 # shift; the turn gives no heading error (the compass), it tests the wall follower.
 START_OFFSET_MAX_M = 0.0
