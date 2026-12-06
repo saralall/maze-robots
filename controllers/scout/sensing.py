@@ -1,7 +1,7 @@
 """Webots side of the scout's sensors: device lookup and one reading per step.
 
 Devices: ps0-ps7 (IR), gs0-gs2 (floor), compass, left/right wheel sensors (encoders).
-Optional extra noise for the robustness experiments (config NOISE_*; 0 = off).
+Extra noise for the robustness experiments (config NOISE_*; 0 = off).
 """
 
 import random
@@ -32,36 +32,22 @@ class SensorReader:
         for device in (*self.ps, *self.gs, self.compass, *self.wheels):
             device.enable(time_step_ms)
         self.rng = random.Random(noise_seed)
-        # Encoder noise is added to each step's angle change and summed up, like a real
-        # encoder that miscounts now and then.
-        self.raw_rad = [0.0, 0.0]
-        self.noisy_rad = [0.0, 0.0]
+        # Encoder noise is summed up over the steps, like a real encoder that miscounts now and then.
+        self.enc_error_rad = [0.0, 0.0]
 
     def encoders_rad(self) -> tuple[float, float]:
         """Total angle each wheel has turned, (left, right) in radians, with the extra noise if set."""
-        raw = (self.wheels[0].getValue(), self.wheels[1].getValue())
-        # No random draw when the noise is 0, so default runs stay identical.
-        if config.NOISE_ENC_STD_RAD <= 0 and config.WHEEL_SCALE_ERROR == 0:
-            return raw
         for i in (0, 1):
-            delta = raw[i] - self.raw_rad[i]
-            self.raw_rad[i] = raw[i]
-            if i == 1:
-                delta *= 1.0 + config.WHEEL_SCALE_ERROR  # a right wheel slightly larger than assumed
-            if config.NOISE_ENC_STD_RAD > 0:
-                delta += self.rng.gauss(0.0, config.NOISE_ENC_STD_RAD)
-            self.noisy_rad[i] += delta
-        return self.noisy_rad[0], self.noisy_rad[1]
+            self.enc_error_rad[i] += self.rng.gauss(0.0, config.NOISE_ENC_STD_RAD)
+        left = self.wheels[0].getValue() + self.enc_error_rad[0]
+        # A right wheel slightly larger than assumed.
+        right = self.wheels[1].getValue() * (1.0 + config.WHEEL_SCALE_ERROR) + self.enc_error_rad[1]
+        return left, right
 
     def heading_rad(self) -> float:
         """Compass heading in radians, counter-clockwise from east, with bias and noise if set."""
         heading = heading_from_compass(self.compass.getValues())
-        if config.COMPASS_BIAS_RAD == 0 and config.COMPASS_NOISE_STD_RAD <= 0:
-            return heading
-        heading += config.COMPASS_BIAS_RAD
-        if config.COMPASS_NOISE_STD_RAD > 0:
-            heading += self.rng.gauss(0.0, config.COMPASS_NOISE_STD_RAD)
-        return wrap_angle(heading)
+        return wrap_angle(heading + config.COMPASS_BIAS_RAD + self.rng.gauss(0.0, config.COMPASS_NOISE_STD_RAD))
 
     def read(self, t_s: float, travelled_m: float) -> Sensors:
         return Sensors(
@@ -73,6 +59,4 @@ class SensorReader:
         )
 
     def noisy_ir(self, value: float) -> float:
-        if config.IR_NOISE_REL <= 0:
-            return value
         return value * (1.0 + self.rng.gauss(0.0, config.IR_NOISE_REL))

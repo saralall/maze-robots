@@ -1,23 +1,14 @@
 """Motion layer of the scout: the right-hand-rule wall follower and wheel odometry.
 
-WallFollower turns one step of sensor readings into two wheel speeds; Odometry turns
-the wheel encoders and the compass into an estimated pose. No map, only reactive rules.
-Pure Python (no devices), so it is tested with pytest.
-
-Rules of the wall follower (in a maze without loops they visit every corridor):
-  FOLLOW        hold the right IR (ps2) at RIGHT_TARGET_IR, a fixed gap to the right wall.
-                No wall in reach: drive at a shallow angle towards the right.
-  Front blocked turn left 90 degrees in place: the wall ahead becomes the right wall.
-  Wall lost     an opening on the right: drive on a little (PASS_OPENING), turn right 90 degrees.
-  Hazard        back off (BACK_OFF), turn left, cross to the far wall (CROSS), turn left
-                again: a U-turn that ends on the other wall, as the right-hand rule wants.
+Pure Python (no devices): sensor readings in, wheel speeds and an estimated pose out.
 """
 
 import math
 from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+
+import config
 
 # e-puck geometry, from the Webots PROTO.
 WHEEL_RADIUS_M = 0.0205
@@ -31,7 +22,6 @@ HISTORY_BEFORE = 3
 # Readings averaged for the lane error, to take the IR noise (about +-4) out of it.
 SMOOTHING_LEN = 2
 QUARTER_TURN_RAD = math.pi / 2
-BACK_OFF_TIMEOUT_S = 5.0
 
 
 @dataclass(frozen=True)
@@ -87,10 +77,14 @@ def mean(values: list[float] | deque[float]) -> float:
 
 
 class WallFollower:
-    """The right-hand-rule wall follower. Call update() once per simulation step."""
+    """The right-hand-rule wall follower; in a maze without loops it visits every corridor.
 
-    def __init__(self, cfg: Any) -> None:
-        self.cfg = cfg
+    Follow the right wall at a fixed gap; front blocked: turn left; opening on the right:
+    drive on a little and turn right; hazard: back off, turn left, cross, turn left (a
+    U-turn onto the other wall). Call update() once per simulation step.
+    """
+
+    def __init__(self) -> None:
         self.state = FollowerState.FOLLOW
         self._nominal_rad: float | None = None  # the corridor direction the robot is aligned with
         self._right: deque[float] = deque(maxlen=HISTORY_LEN)  # recent ps2 readings
@@ -101,6 +95,7 @@ class WallFollower:
         self._turn_after = FollowerState.FOLLOW
         self._turn_confirmed = 0
         self._hazard_steps = 0  # low floor readings in a row
+        self.hazard_uturn = False  # from the back-off until the robot follows a wall again
         self.turnarounds = 0  # dead-end turnarounds so far (see _count_turnaround)
         # travelled_m at the end of the last "front blocked" left turn, or None if the
         # last turn was another kind.
@@ -112,14 +107,17 @@ class WallFollower:
         if self._nominal_rad is None:
             self._nominal_rad = snap_to_quarter_turn(s.heading_rad)
         self._right.append(s.ps[PS_RIGHT])
-        handlers = {
-            FollowerState.FOLLOW: self._follow,
-            FollowerState.PASS_OPENING: self._pass_opening,
-            FollowerState.TURN: self._turn,
-            FollowerState.BACK_OFF: self._back_off,
-            FollowerState.CROSS: self._cross,
-        }
-        return handlers[self.state](s)
+        match self.state:
+            case FollowerState.FOLLOW:
+                return self._follow(s)
+            case FollowerState.PASS_OPENING:
+                return self._pass_opening(s)
+            case FollowerState.TURN:
+                return self._turn(s)
+            case FollowerState.BACK_OFF:
+                return self._back_off(s)
+            case FollowerState.CROSS:
+                return self._cross(s)
 
     @property
     def nominal_rad(self) -> float:
@@ -129,9 +127,17 @@ class WallFollower:
     def _enter(self, state: FollowerState, s: Sensors) -> tuple[float, float]:
         """Change state and stop the wheels for this step."""
         self.state = state
+        if state == FollowerState.BACK_OFF:
+            self.hazard_uturn = True
+        elif state == FollowerState.FOLLOW:
+            self.hazard_uturn = False
         self._state_since_s = s.t_s
         self._travel_at_entry_m = s.travelled_m
         return 0.0, 0.0
+
+    def _timed_out(self, s: Sensors) -> bool:
+        """A manoeuvre that takes too long (e.g. a blocked wheel) ends anyway."""
+        return s.t_s - self._state_since_s > config.MANOEUVRE_TIMEOUT_S
 
     def _drive(self, speed_m_s: float, steer_m_s: float) -> tuple[float, float]:
         """Wheel speeds in rad/s for a forward speed and a steering amount (positive steers right)."""
@@ -142,10 +148,10 @@ class WallFollower:
     def _heading_hold(self, s: Sensors, aim_right_rad: float = 0.0) -> float:
         """Steering in m/s back to the corridor direction (or aim_right_rad to the right of it)."""
         error = wrap_angle(s.heading_rad - (self.nominal_rad - aim_right_rad))
-        return self.cfg.HEADING_GAIN_M_S_PER_RAD * error
+        return config.HEADING_GAIN_M_S_PER_RAD * error
 
     def _front_blocked(self, s: Sensors) -> bool:
-        return max(s.ps[PS_FRONT_RIGHT], s.ps[PS_FRONT_LEFT]) > self.cfg.FRONT_BLOCKED_IR
+        return max(s.ps[PS_FRONT_RIGHT], s.ps[PS_FRONT_LEFT]) > config.FRONT_BLOCKED_IR
 
     def _right_wall_lost(self) -> bool:
         # A robot drifting away from the wall reads 105, 90, 76, 67 over many steps; an
@@ -155,59 +161,57 @@ class WallFollower:
             return False
         before = mean(list(self._right)[:HISTORY_BEFORE])
         now = mean(list(self._right)[HISTORY_BEFORE:])
-        return before >= self.cfg.RIGHT_WAS_SEEN_IR and now < self.cfg.RIGHT_LOST_IR
+        return before >= config.RIGHT_WAS_SEEN_IR and now < config.RIGHT_LOST_IR
 
     def _correction(self, error_ir: float) -> float:
         """Steering in m/s for a lane error in IR counts (positive: steer right)."""
-        if self.cfg.MODE == "bang_bang":
-            if error_ir > self.cfg.BANG_BANG_DEADBAND_IR:
-                return self.cfg.BANG_BANG_STEER_M_S
-            if error_ir < -self.cfg.BANG_BANG_DEADBAND_IR:
-                return -self.cfg.BANG_BANG_STEER_M_S
+        if config.MODE == "bang_bang":
+            if error_ir > config.BANG_BANG_DEADBAND_IR:
+                return config.BANG_BANG_STEER_M_S
+            if error_ir < -config.BANG_BANG_DEADBAND_IR:
+                return -config.BANG_BANG_STEER_M_S
             return 0.0
-        return clip(self.cfg.P_GAIN_M_S_PER_IR * error_ir, self.cfg.STEER_LIMIT_M_S)
+        return clip(config.P_GAIN_M_S_PER_IR * error_ir, config.STEER_LIMIT_M_S)
 
     def _lane_steering(self, s: Sensors) -> float:
         """Steering in m/s that keeps the gap to the right wall (positive: steer right)."""
-        cfg = self.cfg
         right = mean(list(self._right)[-SMOOTHING_LEN:])
-        if right < cfg.WALL_SEEN_IR:
+        if right < config.WALL_SEEN_IR:
             # No wall in reach: aim a little right of the corridor, so the robot closes in
             # on the wall slowly instead of hitting it.
-            return clip(self._heading_hold(s, cfg.FIND_WALL_ANGLE_RAD), cfg.STEER_LIMIT_M_S)
+            return clip(self._heading_hold(s, config.FIND_WALL_ANGLE_RAD), config.STEER_LIMIT_M_S)
         # A reading above the target means too close to the wall: steer left.
-        steer = -self._correction(right - cfg.RIGHT_TARGET_IR)
-        if cfg.MODE == "p":
+        steer = -self._correction(right - config.RIGHT_TARGET_IR)
+        if config.MODE == "p":
             # Damping (the D of the PD controller): the compass heading error reacts before
             # the IR error grows, so the robot does not swing about the target.
             steer += self._heading_hold(s)
-        return clip(steer, cfg.STEER_LIMIT_M_S)
+        return clip(steer, config.STEER_LIMIT_M_S)
 
     def _follow(self, s: Sensors) -> tuple[float, float]:
         # The events in order of importance: hazard, wall ahead, opening on the right.
         # One low floor reading can be a dip while accelerating (the robot pitches
         # forward), so only several low readings in a row count as a hazard.
-        self._hazard_steps = self._hazard_steps + 1 if min(s.gs) < self.cfg.HAZARD_GS_BELOW else 0
-        if self._hazard_steps >= self.cfg.HAZARD_CONFIRM_STEPS:
+        self._hazard_steps = self._hazard_steps + 1 if min(s.gs) < config.HAZARD_GS_BELOW else 0
+        if self._hazard_steps >= config.HAZARD_CONFIRM_STEPS:
             self._hazard_steps = 0
             self._right.clear()
             return self._enter(FollowerState.BACK_OFF, s)
         if self._front_blocked(s):
-            if abs(wrap_angle(s.heading_rad - self.nominal_rad)) > self.cfg.FRONT_ALIGNED_TOLERANCE_RAD:
+            if abs(wrap_angle(s.heading_rad - self.nominal_rad)) > config.FRONT_ALIGNED_TOLERANCE_RAD:
                 # Not a wall across the corridor: the robot came at a side wall at an angle.
                 return self._start_turn(s, self.nominal_rad, FollowerState.FOLLOW)
             return self._start_turn(s, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.FOLLOW, front_left=True)
-        if self._right_wall_lost() and s.travelled_m - self._settled_at_m >= self.cfg.SETTLE_DISTANCE_M:
+        if self._right_wall_lost() and s.travelled_m - self._settled_at_m >= config.SETTLE_DISTANCE_M:
             return self._enter(FollowerState.PASS_OPENING, s)
-        return self._drive(self.cfg.CRUISE_SPEED_M_S, self._lane_steering(s))
+        return self._drive(config.CRUISE_SPEED_M_S, self._lane_steering(s))
 
     def _pass_opening(self, s: Sensors) -> tuple[float, float]:
         # Drive on until the robot's centre is beside the middle of the new lane, then turn right.
         driven = s.travelled_m - self._travel_at_entry_m
-        timed_out = s.t_s - self._state_since_s > self.cfg.PASS_TIMEOUT_S
-        if driven >= self.cfg.PASS_DISTANCE_M or self._front_blocked(s) or timed_out:
+        if driven >= config.PASS_DISTANCE_M or self._front_blocked(s) or self._timed_out(s):
             return self._start_turn(s, self.nominal_rad - QUARTER_TURN_RAD, FollowerState.FOLLOW)
-        return self._drive(self.cfg.CRUISE_SPEED_M_S, self._heading_hold(s))
+        return self._drive(config.CRUISE_SPEED_M_S, self._heading_hold(s))
 
     def _start_turn(
         self, s: Sensors, target_rad: float, after: FollowerState, front_left: bool = False
@@ -222,18 +226,16 @@ class WallFollower:
         return self._enter(FollowerState.TURN, s)
 
     def _turn(self, s: Sensors) -> tuple[float, float]:
-        cfg = self.cfg
         error = wrap_angle(self._turn_target_rad - s.heading_rad)
-        self._turn_confirmed = self._turn_confirmed + 1 if abs(error) < cfg.TURN_TOLERANCE_RAD else 0
-        timed_out = s.t_s - self._state_since_s > cfg.TURN_TIMEOUT_S
-        if self._turn_confirmed >= cfg.TURN_CONFIRM_STEPS or timed_out:
+        self._turn_confirmed = self._turn_confirmed + 1 if abs(error) < config.TURN_TOLERANCE_RAD else 0
+        if self._turn_confirmed >= config.TURN_CONFIRM_STEPS or self._timed_out(s):
             self._nominal_rad = snap_to_quarter_turn(self._turn_target_rad)
             self._settled_at_m = s.travelled_m
             self._count_turnaround(s)
             self._right.clear()
             return self._enter(self._turn_after, s)
         # Fast for large errors, slow near the target, never below TURN_MIN so it always arrives.
-        speed = max(min(abs(cfg.TURN_GAIN_RAD_S_PER_RAD * error), cfg.TURN_MAX_RAD_S), cfg.TURN_MIN_RAD_S)
+        speed = max(min(abs(config.TURN_GAIN_RAD_S_PER_RAD * error), config.TURN_MAX_RAD_S), config.TURN_MIN_RAD_S)
         speed = math.copysign(speed, error)
         return -speed, speed  # positive error = left turn: left wheel back, right wheel forward
 
@@ -247,7 +249,7 @@ class WallFollower:
             self._last_left_turn_end_m = None  # a right turn or a hazard turn breaks the pair
             return
         previous = self._last_left_turn_end_m
-        if previous is not None and s.travelled_m - previous < self.cfg.TURNAROUND_MAX_DRIVE_M:
+        if previous is not None and s.travelled_m - previous < config.TURNAROUND_MAX_DRIVE_M:
             self.turnarounds += 1
             self._last_left_turn_end_m = None
         else:
@@ -255,16 +257,15 @@ class WallFollower:
 
     def _back_off(self, s: Sensors) -> tuple[float, float]:
         backed = self._travel_at_entry_m - s.travelled_m
-        if backed >= self.cfg.BACKOFF_DISTANCE_M or s.t_s - self._state_since_s > BACK_OFF_TIMEOUT_S:
+        if backed >= config.BACKOFF_DISTANCE_M or self._timed_out(s):
             return self._start_turn(s, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.CROSS)
-        return self._drive(-self.cfg.BACKOFF_SPEED_M_S, self._heading_hold(s))
+        return self._drive(-config.BACKOFF_SPEED_M_S, self._heading_hold(s))
 
     def _cross(self, s: Sensors) -> tuple[float, float]:
         # Drive straight over to the far wall (no wall following here), then turn left.
-        timed_out = s.t_s - self._state_since_s > self.cfg.CROSS_TIMEOUT_S
-        if self._front_blocked(s) or timed_out:
+        if self._front_blocked(s) or self._timed_out(s):
             return self._start_turn(s, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.FOLLOW)
-        return self._drive(self.cfg.CRUISE_SPEED_M_S, self._heading_hold(s))
+        return self._drive(config.CRUISE_SPEED_M_S, self._heading_hold(s))
 
 
 class Odometry:

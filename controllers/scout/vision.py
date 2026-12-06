@@ -23,11 +23,10 @@ class Detection:
 
     bearing_rad: float
     distance_m: float
-    area_px: int
 
 
 def find_red_blob(image: bytes, width: int, height: int, fov_rad: float) -> Detection | None:
-    """Find the red object in a raw BGRA camera image; None if fewer than SURVIVOR_MIN_AREA_PX red pixels."""
+    """Find the red object in a raw BGRA camera image; None if there are no red pixels."""
     pixels = np.frombuffer(image, dtype=np.uint8).reshape(height, width, 4)
     # Signed integers, so that "red minus green" cannot wrap around below 0.
     blue = pixels[:, :, 0].astype(np.int16)
@@ -38,7 +37,7 @@ def find_red_blob(image: bytes, width: int, height: int, fov_rad: float) -> Dete
     is_red = (red >= config.RED_MIN_VALUE) & (red >= config.RED_RATIO * green) & (red >= config.RED_RATIO * blue)
 
     area_px = int(is_red.sum())
-    if area_px < config.SURVIVOR_MIN_AREA_PX:
+    if area_px == 0:
         return None
 
     # Bearing from the blob centre's column (pinhole camera model); focal_px is the
@@ -50,7 +49,7 @@ def find_red_blob(image: bytes, width: int, height: int, fov_rad: float) -> Dete
 
     # The image area shrinks with the square of the distance: distance = sqrt(K / area).
     distance_m = math.sqrt(config.SURVIVOR_AREA_COEFF_PX_M2 / area_px)
-    return Detection(bearing_rad, distance_m, area_px)
+    return Detection(bearing_rad, distance_m)
 
 
 def survivor_position(pose: Pose, detection: Detection) -> tuple[float, float]:

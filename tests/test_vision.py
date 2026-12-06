@@ -33,19 +33,12 @@ def test_no_red_gives_none() -> None:
     assert find_red_blob(make_image(), WIDTH, HEIGHT, FOV_RAD) is None
 
 
-def test_tiny_blob_is_noise() -> None:
-    """Fewer red pixels than the minimum area are ignored."""
-    image = make_image(range(10, 12), range(10, 12))  # 4 pixels
-    assert 4 < config.SURVIVOR_MIN_AREA_PX
-    assert find_red_blob(image, WIDTH, HEIGHT, FOV_RAD) is None
-
-
 def test_centred_blob_has_zero_bearing() -> None:
     """A blob in the middle of the image is straight ahead."""
     image = make_image(range(22, 30), range(15, 25))
     detection = find_red_blob(image, WIDTH, HEIGHT, FOV_RAD)
     assert detection is not None
-    assert detection.area_px == 80
+    assert detection.distance_m == pytest.approx(math.sqrt(config.SURVIVOR_AREA_COEFF_PX_M2 / 80))
     assert detection.bearing_rad == pytest.approx(0.0, abs=1e-9)
 
 
@@ -84,7 +77,7 @@ def test_survivor_in_shadow_is_red() -> None:
     pixels[:, 20:52] = (14, 11, 71, 255)
     detection = find_red_blob(pixels.tobytes(), WIDTH, HEIGHT, FOV_RAD)
     assert detection is not None
-    assert detection.area_px == HEIGHT * 32
+    assert detection.distance_m == pytest.approx(math.sqrt(config.SURVIVOR_AREA_COEFF_PX_M2 / (HEIGHT * 32)))
 
 
 def test_walls_and_floor_are_not_red() -> None:
@@ -98,7 +91,7 @@ def test_walls_and_floor_are_not_red() -> None:
 def test_survivor_position_uses_heading_and_bearing() -> None:
     """The survivor lies at the measured distance along heading + bearing."""
     pose = Pose(1.0, 2.0, math.pi / 2)  # facing north
-    straight = survivor_position(pose, Detection(0.0, 0.1, 50))
+    straight = survivor_position(pose, Detection(0.0, 0.1))
     assert straight == pytest.approx((1.0, 2.1))
-    to_left = survivor_position(pose, Detection(math.pi / 2, 0.1, 50))
+    to_left = survivor_position(pose, Detection(math.pi / 2, 0.1))
     assert to_left == pytest.approx((0.9, 2.0))

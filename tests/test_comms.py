@@ -1,5 +1,6 @@
 """Tests for comms.py: message building, encoding, decoding and filtering."""
 
+import json
 import random
 
 import pytest
@@ -13,11 +14,6 @@ class FakeEmitter:
     def __init__(self) -> None:
         """Start with no sent packets."""
         self.sent: list[str] = []
-        self.channel = -1
-
-    def setChannel(self, channel: int) -> None:
-        """Remember the radio channel."""
-        self.channel = channel
 
     def send(self, text: str) -> None:
         """Remember a sent packet."""
@@ -30,11 +26,6 @@ class FakeReceiver:
     def __init__(self, packets: list[str]) -> None:
         """Start with the given packets in the queue."""
         self.packets = list(packets)
-        self.channel = -1
-
-    def setChannel(self, channel: int) -> None:
-        """Remember the radio channel."""
-        self.channel = channel
 
     def enable(self, time_step_ms: int) -> None:
         """Do nothing; a real receiver starts listening here."""
@@ -57,22 +48,25 @@ def test_make_message_has_type_and_sender() -> None:
     assert msg == {"type": "survivor", "robot": 2, "pos": [1.0, 2.0]}
 
 
-def test_encode_decode_round_trip() -> None:
-    msg = comms.make_message("status", 1, state="EXPLORE", half_done=False)
-    assert comms.decode(comms.encode(msg)) == msg
+def test_every_message_type_survives_the_round_trip() -> None:
+    for msg in (
+        comms.make_message("status", 1, state="EXPLORE", half_done=False),
+        comms.make_message("survivor", 1, pos=[0.9, 0.3]),
+        comms.make_message("hazard", 2, pos=[-0.3, 0.6]),
+    ):
+        assert comms.decode(json.dumps(msg)) == msg
 
 
 def test_decode_drops_invalid_messages() -> None:
     assert comms.decode("{not json") is None
     assert comms.decode("[1, 2, 3]") is None
     assert comms.decode('{"type": "selfie", "robot": 1}') is None
-    assert comms.decode('{"type": "hazard", "robot": 1}') is None
     assert comms.decode('{"type": "status"}') is None
 
 
 def test_radio_skips_own_and_broken_messages() -> None:
-    own = comms.encode(comms.make_message("status", 1, state="EXPLORE"))
-    other = comms.encode(comms.make_message("status", 2, state="EXPLORE"))
+    own = json.dumps(comms.make_message("status", 1, state="EXPLORE"))
+    other = json.dumps(comms.make_message("status", 2, state="EXPLORE"))
     emitter = FakeEmitter()
     receiver = FakeReceiver([own, "garbage", other])
     radio = comms.Radio(emitter, receiver, robot_id=1, time_step_ms=32)  # pyright: ignore[reportArgumentType]
@@ -82,23 +76,19 @@ def test_radio_skips_own_and_broken_messages() -> None:
 
     radio.send({"type": "status"})
     assert emitter.sent == ['{"type": "status"}']
-    assert emitter.channel == receiver.channel == 1
 
 
-def test_is_new_survivor_merges_close_sightings() -> None:
-    """A sighting near a known survivor is a duplicate; a far one is new."""
+def test_is_new_place_merges_close_reports() -> None:
+    """A report near a known place is a duplicate; a far one is new."""
     known = [(0.9, 0.3)]
-    assert not comms.is_new_survivor((0.95, 0.4), known, 0.25)
-    assert comms.is_new_survivor((0.3, 0.3), known, 0.25)
-    assert comms.is_new_survivor((0.3, 0.3), [], 0.25)
+    assert not comms.is_new_place((0.95, 0.4), known, 0.25)
+    assert comms.is_new_place((0.3, 0.3), known, 0.25)
+    assert comms.is_new_place((0.3, 0.3), [], 0.25)
 
 
-def test_keep_message_draws_nothing_without_loss() -> None:
-    """With drop rate 0 every message is kept and the generator is not touched."""
+def test_keep_message_keeps_everything_without_loss() -> None:
     rng = random.Random(1)
-    state = rng.getstate()
     assert all(comms.keep_message(rng, 0.0) for _ in range(100))
-    assert rng.getstate() == state
 
 
 def test_keep_message_drops_about_the_given_share() -> None:
@@ -114,7 +104,7 @@ def test_keep_message_drops_about_the_given_share() -> None:
 def test_radio_drops_partner_messages_at_full_loss(monkeypatch: pytest.MonkeyPatch) -> None:
     """RADIO_DROP_RATE = 1 loses every message from the partner, but the queue is still emptied."""
     monkeypatch.setattr(comms.config, "RADIO_DROP_RATE", 1.0)
-    other = comms.encode(comms.make_message("status", 2, state="EXPLORE"))
+    other = json.dumps(comms.make_message("status", 2, state="EXPLORE"))
     receiver = FakeReceiver([other, other])
     radio = comms.Radio(FakeEmitter(), receiver, robot_id=1, time_step_ms=32)  # pyright: ignore[reportArgumentType]
     assert radio.receive_all() == []

@@ -10,12 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import run_experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
 
 
-def row(t: str, state: str, survivors: str) -> list[str]:
-    """A scout log row with only t, state and survivors_found filled in."""
-    cells = [""] * 13
-    r = run_experiments
-    cells[r.TIME_COLUMN], cells[r.STATE_COLUMN], cells[r.SURVIVORS_COLUMN] = t, state, survivors
-    return cells
+def row(t: str, state: str, survivors: str) -> dict[str, str]:
+    """A scout log row with only t, state and survivors_found."""
+    return {"t": t, "state": state, "survivors_found": survivors}
 
 
 def test_all_done_with_every_survivor_passes() -> None:

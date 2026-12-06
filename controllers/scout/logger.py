@@ -9,9 +9,6 @@ from pathlib import Path
 
 LOG_COLUMNS = (
     "run_id",
-    "setup",
-    "layout",
-    "seed",
     "t",
     "robot",
     "state",
@@ -19,7 +16,6 @@ LOG_COLUMNS = (
     "est_y",
     "est_heading",
     "survivors_found",
-    "hazard_entries",
     "distance_m",
 )
 # One row per survivor the robot knows; source is "own" (camera) or "partner" (radio).

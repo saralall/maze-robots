@@ -1,17 +1,6 @@
-"""State machine of the scout: which state to be in at each step. Pure Python, no devices.
+"""Mission state machine of the scout: which state to be in at each step. Pure Python, no devices.
 
-States:
-    EXPLORE          follow the right wall (the wall follower drives)
-    AVOID_HAZARD     the wall follower is in its hazard U-turn (it drives)
-    REPORT_SURVIVOR  stop briefly with the LED on; the survivor is logged and sent
-    WAIT_PARTNER     at the other entrance with radio: wait for the partner's "half done"
-    DONE             finished, or the time limit is reached
-
-Finish rule ("half done"): in a maze without loops, following the right wall from
-entrance A is one round trip through every corridor that passes entrance B halfway.
-Robot 1 starts at A and robot 2 at B, so each robot's first half is the other's second
-half. With radio, a robot that has done its half only needs to hear that the partner has
-done the other half. Without radio it cannot know, so it drives on to its own start.
+The actions of each state are in scout.py; EXPLORE and AVOID_HAZARD drive with the wall follower.
 """
 
 import math
@@ -31,7 +20,7 @@ class State(StrEnum):
 class Inputs:
     """What the robot knows in this step. arrived_* are true only in the step of arrival."""
 
-    hazard_manoeuvre: bool = False
+    hazard_uturn: bool = False
     new_survivor: bool = False
     report_finished: bool = False
     arrived_other: bool = False
@@ -45,6 +34,11 @@ class Inputs:
 
 def next_state(state: State, inputs: Inputs) -> State:
     # Checks in order of importance: time limit, finish rule, survivor, driving.
+    # Finish rule ("half done"): in a maze without loops, following the right wall from
+    # entrance A is one round trip through every corridor that passes entrance B halfway.
+    # Robot 1 starts at A and robot 2 at B, so each robot's first half is the other's second
+    # half. With radio, a robot that has done its half only needs to hear that the partner
+    # has done the other half. Without radio it cannot know, so it drives on to its own start.
     if state == State.DONE:
         return State.DONE
     if inputs.time_up:
@@ -68,13 +62,13 @@ def next_state(state: State, inputs: Inputs) -> State:
         if not inputs.radio_enabled:
             return State.EXPLORE
         return State.DONE if inputs.partner_half_done else State.WAIT_PARTNER
-    if inputs.arrived_own and inputs.half_done:
+    if inputs.arrived_own:
         return State.DONE
     if both_halves:
         return State.DONE  # driving on after a wait timeout, and the partner reported late
-    if inputs.new_survivor and not inputs.hazard_manoeuvre:
+    if inputs.new_survivor:
         return State.REPORT_SURVIVOR
-    return State.AVOID_HAZARD if inputs.hazard_manoeuvre else State.EXPLORE
+    return State.AVOID_HAZARD if inputs.hazard_uturn else State.EXPLORE
 
 
 def within(xy: tuple[float, float], target_xy: tuple[float, float], radius_m: float) -> bool:

@@ -28,8 +28,8 @@ def test_start_poses_match_layout(path: Path) -> None:
     # Robot 1 starts on S, robot 2 (if the layout has one) on 2 or <, as in gen_maze.
     start_cells = gen_maze.start_cells(layout)
     poses = config.START_POSES[path.stem]
-    assert set(poses) == set(config.ROBOT_IDS[: len(start_cells)])
-    for robot_id, (row, col, direction) in zip(config.ROBOT_IDS, start_cells, strict=False):
+    assert set(poses) == {1, 2}
+    for robot_id, (row, col, direction) in zip((1, 2), start_cells, strict=True):
         x_m, y_m = gen_maze.cell_center_m(layout, row, col)
         assert poses[robot_id] == pytest.approx((x_m, y_m, gen_maze.heading_rad(direction)))
 

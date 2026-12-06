@@ -1,9 +1,7 @@
-"""Radio messages between the two robots: JSON format and the radio (emitter + receiver).
+"""Radio messages between the two robots: JSON format, duplicate check and the radio.
 
-Two message types:
-    {"type": "survivor", "robot": 1, "pos": [x, y]}
-    {"type": "status", "robot": 2, "state": "DONE", "half_done": true}
-Pure Python: the devices are passed in, so the module is tested without Webots.
+Messages: survivor and hazard ({"type", "robot", "pos": [x, y]}) and status ("state", "half_done").
+Pure Python: the emitter and receiver are passed in, so the module is tested without Webots.
 """
 
 import json
@@ -16,17 +14,11 @@ import config
 if TYPE_CHECKING:
     from controller import Emitter, Receiver
 
-MESSAGE_TYPES = ("survivor", "status")
+MESSAGE_TYPES = ("survivor", "hazard", "status")
 
 
 def make_message(msg_type: str, robot_id: int, **fields: object) -> dict:
     return {"type": msg_type, "robot": robot_id, **fields}
-
-
-def encode(msg: dict) -> str:
-    # json.dumps escapes non-ASCII characters, so the text length equals the byte
-    # length, which Emitter.send() relies on.
-    return json.dumps(msg)
 
 
 def decode(text: str) -> dict | None:
@@ -40,17 +32,16 @@ def decode(text: str) -> dict | None:
     return msg
 
 
-def is_new_survivor(pos: tuple[float, float], known: list[tuple[float, float]], radius_m: float) -> bool:
-    # Both robots estimate positions from their own odometry, so the same survivor gets
-    # slightly different positions. Survivors stand in different dead ends, far apart,
-    # so a sighting within radius_m of a known survivor is that survivor.
+def is_new_place(pos: tuple[float, float], known: list[tuple[float, float]], radius_m: float) -> bool:
+    # Both robots estimate positions from their own odometry, so the same survivor or hazard
+    # gets slightly different positions. They lie in different dead ends, far apart, so a
+    # report within radius_m of a known place of the same type is that place.
     return all(math.dist(pos, other) > radius_m for other in known)
 
 
 def keep_message(rng: random.Random, drop_rate: float) -> bool:
     """Decide whether a received message survives the simulated packet loss."""
-    # No random draw when the drop rate is 0, so default runs stay identical.
-    return drop_rate <= 0 or rng.random() >= drop_rate
+    return rng.random() >= drop_rate
 
 
 class Radio:
@@ -62,12 +53,13 @@ class Radio:
         self.robot_id = robot_id
         # Its own generator, so message loss never shifts the sensor-noise draws.
         self.drop_rng = random.Random(f"radio-{config.SEED}-{robot_id}")
-        emitter.setChannel(config.RADIO_CHANNEL)
-        receiver.setChannel(config.RADIO_CHANNEL)
+        # Both use the e-puck PROTO's default channel 1, which the supervisor listens on too.
         receiver.enable(time_step_ms)
 
     def send(self, msg: dict) -> None:
-        self.emitter.send(encode(msg))
+        # json.dumps escapes non-ASCII characters, so the text length equals the byte
+        # length, which Emitter.send() relies on.
+        self.emitter.send(json.dumps(msg))
 
     def receive_all(self) -> list[dict]:
         """Return the partner's valid messages received since the last call."""
