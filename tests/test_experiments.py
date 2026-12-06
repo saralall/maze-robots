@@ -2,15 +2,12 @@
 
 import io
 import math
-import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
-
-import experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import experiments
 
 
 def test_count_episodes_counts_runs() -> None:

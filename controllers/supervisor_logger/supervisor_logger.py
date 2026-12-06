@@ -1,10 +1,7 @@
-"""Supervisor controller: logs the true pose of every robot, for the analysis only.
+"""Supervisor controller: logs the true pose of nodes ROBOT_1 and ROBOT_2 to results/true_<world>.csv.
 
-It reads the nodes ROBOT_1 and ROBOT_2 (DEF names from scripts/gen_maze.py) and never
-sends anything to the robots. Optionally it moves the survivors (SV) or the robots'
-start poses (SO) once at t = 0, and draws the demo visuals (visuals.py).
-NAME=VALUE controller arguments override supervisor_config.py, e.g. RUN_ID=... VISUALS=0.
-Output: results/true_<world name>.csv (overwritten each run).
+For the analysis only; it never sends anything to the robots. Optionally it moves the survivors (SV)
+or start poses (SO) at t = 0 and draws the demo visuals. NAME=VALUE arguments override supervisor_config.py.
 """
 
 import csv
@@ -15,13 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "scripts"))
 sys.path.append(str(ROOT / "controllers" / "scout"))  # for the scout's NAME=VALUE override parser
 
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via sys.path
+from controller import Supervisor
+
+import gen_maze  # found via sys.path
 import supervisor_config
-from controller import Supervisor  # pyright: ignore[reportMissingImports]
+from config import apply_overrides  # found via sys.path
 from helpers import CSV_COLUMNS, heading_from_matrix, make_row, next_log_time, start_offset, survivor_positions
 from visuals import Visuals, layout_file
-
-from config import apply_overrides  # pyright: ignore[reportMissingImports]  # found via sys.path
 
 LOG_PERIOD_S = 0.1  # fine enough to see drift and turns; every step would make huge files
 RUN_TIME_LIMIT_S = 300.0  # logging stops here, so a run left open can't fill the disk

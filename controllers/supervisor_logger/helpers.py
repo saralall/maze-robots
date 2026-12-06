@@ -6,12 +6,8 @@ display only; the robots never get them.
 
 import math
 import random
-import sys
-from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import gen_maze  # found via supervisor_logger.py's sys.path lines
 
 CSV_COLUMNS = ("run_id", "t", "robot", "true_x", "true_y", "true_heading")
 UNKNOWN_STATE = "?"  # shown while no status message has arrived (e.g. radio off)

@@ -1,15 +1,13 @@
 """Tests for controllers/supervisor_logger/helpers.py."""
 
 import math
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "controllers" / "supervisor_logger"))
 
-import helpers  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import helpers
 
 
 def _rotation_about_z(angle_rad: float) -> list[float]:
@@ -144,7 +142,7 @@ def test_overlay_lines() -> None:
 
 def test_every_state_has_a_short_word() -> None:
     """Every scout state has an overlay word; an unknown state is shown as it is."""
-    from states import State  # pyright: ignore[reportMissingImports]  # controllers/scout is on the pytest path
+    from states import State
 
     assert set(helpers.STATE_WORDS) == {state.value for state in State}
     assert helpers.state_word("NEW_STATE") == "NEW_STATE"

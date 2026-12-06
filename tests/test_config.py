@@ -1,16 +1,12 @@
 """Tests for controllers/scout/config.py: start poses match the layouts, and the overrides."""
 
-import sys
 import types
 from pathlib import Path
 
 import pytest
 
 import config
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import gen_maze
 
 LAYOUT_DIR = Path(__file__).resolve().parent.parent / "worlds" / "layouts"
 LAYOUTS = sorted(LAYOUT_DIR.glob("*.txt"))

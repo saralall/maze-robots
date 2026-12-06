@@ -68,8 +68,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
-import run_experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
+import gen_maze  # found via the sys.path lines above
+import run_experiments  # found via the sys.path lines above
 
 RESULTS_DIR = ROOT / "results"
 TIME_LIMIT_S = 300.0

@@ -1,11 +1,6 @@
 """Tests for analysis/rescue_map.py: the BFS rescue routes (pure Python, no Webots needed)."""
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
-
-import rescue_map  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import rescue_map
 
 # S and < are the entrances; H is a hazard, which blocks like a wall.
 MAZE = """

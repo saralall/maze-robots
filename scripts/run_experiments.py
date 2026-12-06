@@ -40,9 +40,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "controllers" / "scout"))
 
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
-
 import config as scout_config  # the scout's defaults, for the summary columns
+import gen_maze  # found via the sys.path lines above
 
 RESULTS_DIR = ROOT / "results"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")

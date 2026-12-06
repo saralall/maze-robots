@@ -1,13 +1,10 @@
 """Tests for scripts/run_experiments.py: world building, setups and the PASS/FAIL verdict."""
 
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-
-import run_experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import run_experiments
 
 
 def row(t: str, state: str, survivors: str) -> dict[str, str]:

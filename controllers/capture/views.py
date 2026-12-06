@@ -8,9 +8,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "scripts"))
 sys.path.append(str(ROOT / "controllers" / "supervisor_logger"))
 
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
-import helpers  # pyright: ignore[reportMissingImports]
-import visuals  # noqa: F401  # pyright: ignore[reportMissingImports]  # capture.py draws the overlay with it
+import gen_maze  # found via the sys.path lines above
+import helpers
+import visuals  # noqa: F401  # capture.py draws the overlay with it
 
 # The close-up camera stays south of the robot looking north, so the view doesn't spin when the robot turns.
 FOLLOW_BACK_M = 0.45

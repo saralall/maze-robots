@@ -5,13 +5,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# scripts/ goes first: both folders have a capture.py, and the test wants the script's.
-sys.path.insert(0, str(ROOT / "controllers" / "capture"))
-sys.path.insert(0, str(ROOT / "scripts"))
+# Appended, not on pytest's path: controllers/capture has a capture.py too, and the test wants the script's.
+sys.path.append(str(ROOT / "controllers" / "capture"))
 
-import capture  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
-import gen_maze  # pyright: ignore[reportMissingImports]
-import views  # pyright: ignore[reportMissingImports]
+import views  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+
+import capture
+import gen_maze
 
 
 def rotate(axis: tuple[float, float, float], angle_rad: float, v: tuple[float, float, float]) -> list[float]:

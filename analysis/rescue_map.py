@@ -27,8 +27,8 @@ import matplotlib.pyplot as plt  # must come after choosing the backend
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
 
-import experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-import plots  # pyright: ignore[reportMissingImports]
+import experiments  # found via the sys.path line above
+import plots
 
 gen_maze = experiments.gen_maze
 Cell = tuple[int, int]  # (row, col)
