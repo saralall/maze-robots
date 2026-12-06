@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 import config
-from datatypes import Detection, Pose
-from vision import find_red_blob, survivor_position
+from motion import Pose
+from vision import Detection, find_red_blob, survivor_position
 
 WIDTH = 52
 HEIGHT = 39

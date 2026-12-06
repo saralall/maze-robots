@@ -463,6 +463,11 @@ survivor position error is about 2.4 cm), so every route ends at the true surviv
 - **Dead-end turnaround threshold:** in a 30 cm dead end the robot drives about 18 cm
   between its two left turns. "Half a cell" (15 cm) would never fire, so the threshold
   is 25 cm. Real corners are at least 60 cm apart.
+- **Motion test (design choice):** the wall follower was tested in 30 cm and 12.5 cm
+  corridors before the mazes were built. 42/42 runs passed at both widths in both modes
+  (P and bang-bang), but only 30 cm lets two robots pass each other, so the mazes use
+  30 cm. Full results in PR #5; the test code was removed later and can be restored with
+  `git checkout motion-tests-final`.
 
 ## 6. Summary
 
