@@ -24,12 +24,12 @@ CHECKS = {
         ),
     ],
     # --- analysis ---
-    "pandas + tabulate": [
+    "pandas": [
         PY,
         "-c",
         (
             "import pandas as pd; df = pd.DataFrame({'s': ['a', 'b', 'a'], 't': [1.0, 2.0, 3.0]}); "
-            "print(df.groupby('s').t.mean().to_markdown()); print(pd.__version__)"
+            "df.groupby('s').t.mean().to_csv(); print(pd.__version__)"
         ),
     ],
     "matplotlib": [
@@ -50,9 +50,6 @@ CHECKS = {
             "print(sns.__version__)"
         ),
     ],
-    "ipykernel": [PY, "-c", "import ipykernel; print(ipykernel.__version__)"],
-    "jupyterlab": ["jupyter", "lab", "--version"],
-    "jupytext": ["jupytext", "--version"],
     # --- dev ---
     "pytest": [PY, "-m", "pytest", "--version"],
     "ruff": ["ruff", "--version"],

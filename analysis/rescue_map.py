@@ -10,7 +10,6 @@ so the first time it reaches the goal it has found a shortest route.
 This is offline analysis only: the robots themselves build no map.
 Input: the layout files and results/survivors_<run_id>_r<id>.csv of one run
 (default: the T3 seed 1 run of each maze). Output: results/charts/rescue_map_<maze>.png.
-Devices used: none.
 
 Usage:
     uv run python analysis/rescue_map.py
@@ -24,7 +23,6 @@ import matplotlib
 
 matplotlib.use("Agg")  # draw to files only, no window
 import matplotlib.pyplot as plt  # must come after choosing the backend
-from matplotlib.patches import Rectangle
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
@@ -69,11 +67,12 @@ def best_route(layout: "gen_maze.Layout", entrances: list[Cell], goal: Cell) -> 
 
 def reported_survivors(run_id: str) -> list[tuple[float, float]]:
     """Estimated (x, y) in metres of every survivor a robot saw itself in one run."""
+    logs = [experiments.read_csv(experiments.RESULTS_DIR / f"survivors_{run_id}_r{robot}.csv") for robot in (1, 2)]
     return [
-        (float(row["x"]), float(row["y"]))
-        for robot in (1, 2)
-        for row in experiments.read_csv(experiments.RESULTS_DIR / f"survivors_{run_id}_r{robot}.csv")
-        if row["source"] == "own"
+        tuple(xy)
+        for log in logs
+        if not log.empty
+        for xy in log.loc[log["source"] == "own", ["x", "y"]].to_numpy().tolist()
     ]
 
 
@@ -81,15 +80,8 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
     """Draw the rescue map of one maze from one run's survivor reports."""
     layout = experiments.load_maze_layout(layout_name)
     entrances = [(r, c) for r, c, _ in gen_maze.start_cells(layout)]
-    half = layout.cell_size_m / 2
     fig, ax = plt.subplots(figsize=(6, 6 * layout.n_rows / layout.n_cols), dpi=150)
-    for row, line in enumerate(layout.rows):
-        for col, char in enumerate(line):
-            cx, cy = gen_maze.cell_center_m(layout, row, col)
-            if char in (gen_maze.WALL_CHAR, gen_maze.HAZARD_CHAR):
-                colour = "#cfcfcf" if char == gen_maze.WALL_CHAR else "#555555"
-                ax.add_patch(Rectangle((cx - half, cy - half), 2 * half, 2 * half, color=colour, linewidth=0))
-    plots.mark_north_and_entrances(ax, layout)
+    plots.draw_maze(ax, layout, survivors=False)
     for i, cell in enumerate(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)):
         ax.plot(
             *gen_maze.survivor_position_m(layout, *cell),
@@ -100,24 +92,19 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
             label="true survivor" if i == 0 else None,
         )
     for i, (x_m, y_m) in enumerate(reported_survivors(run_id)):
-        route = best_route(layout, entrances, experiments.gen_maze.cell_of(layout, x_m, y_m))
+        route = best_route(layout, entrances, gen_maze.cell_of(layout, x_m, y_m))
         if route is not None:
             xy = [gen_maze.cell_center_m(layout, *cell) for cell in route]
             ax.plot(
                 [p[0] for p in xy],
                 [p[1] for p in xy],
-                color="#2a78d6",
+                color=plots.PALETTE[0],
                 linewidth=1.5,
                 alpha=0.8,
                 label="shortest route" if i == 0 else None,
             )
-            ax.text(x_m, y_m + 0.06, f"{len(route) - 1}", ha="center", fontsize=7, color="#2a78d6")
+            ax.text(x_m, y_m + 0.06, f"{len(route) - 1}", ha="center", fontsize=7, color=plots.PALETTE[0])
         ax.plot(x_m, y_m, "x", color="#d62728", markersize=7, label="reported (odometry)" if i == 0 else None)
-    ax.set_aspect("equal")
-    ax.set_xticks([])
-    ax.set_yticks([])
-    for side in ax.spines.values():
-        side.set_visible(False)
     ax.set_title(
         f"{layout_name}: rescue routes to the reported survivors (numbers = cells)",
         color="#222222",

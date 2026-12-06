@@ -47,19 +47,19 @@ Metrics (per run):
     start_offsets        True if the supervisor shifted the start poses (SO, *R, K, H, L).
 
 True positions are used here only, for judging; the robots never see them.
-Devices used: none. Pure Python.
 
 Usage:
     uv run python analysis/experiments.py
 """
 
 import bisect
-import csv
 import itertools
 import math
 import statistics
 import sys
 from pathlib import Path
+
+import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
@@ -127,12 +127,11 @@ SUMMARY_COLUMNS = (
 Pose = tuple[float, float, float, float]  # t_s, x_m, y_m, heading_rad
 
 
-def read_csv(path: Path) -> list[dict[str, str]]:
-    """Read a CSV file into a list of rows (empty if the file is missing)."""
-    if not path.exists():
-        return []
-    with path.open(newline="", encoding="utf-8") as file:
-        return list(csv.DictReader(file))
+def read_csv(path: Path) -> pd.DataFrame:
+    """Read a log or summary CSV (empty if the file is missing)."""
+    if not path.exists() or path.stat().st_size == 0:
+        return pd.DataFrame()
+    return pd.read_csv(path)
 
 
 def load_maze_layout(name: str) -> "gen_maze.Layout":
@@ -143,17 +142,14 @@ def load_maze_layout(name: str) -> "gen_maze.Layout":
 
 def load_run(csv_path: Path, robot: int) -> list[Pose]:
     """Read one robot's true poses from a supervisor log (empty if the file is missing)."""
-    if not csv_path.exists():
+    log = read_csv(csv_path)
+    if log.empty:
         return []
-    rows = [row for row in read_csv(csv_path) if int(row["robot"]) == robot]
-    if not rows:
+    log = log[log["robot"] == robot]
+    if log.empty:
         return []
-    last_run = rows[-1]["run_id"]
-    return [
-        (float(r["t"]), float(r["true_x"]), float(r["true_y"]), float(r["true_heading"]))
-        for r in rows
-        if r["run_id"] == last_run
-    ]
+    log = log[log["run_id"] == log["run_id"].iloc[-1]]
+    return [tuple(row) for row in log[["t", "true_x", "true_y", "true_heading"]].to_numpy().tolist()]
 
 
 def is_wall(layout: "gen_maze.Layout", x_m: float, y_m: float) -> bool:
@@ -216,7 +212,7 @@ def path_length_m(poses: list[Pose]) -> float:
     return sum(math.dist(a[1:3], b[1:3]) for a, b in itertools.pairwise(poses))
 
 
-def pose_errors(scout_rows: list[dict[str, str]], true_poses: list[Pose]) -> list[tuple[float, float]]:
+def pose_errors(scout: pd.DataFrame, true_poses: list[Pose]) -> list[tuple[float, float]]:
     """Distance between the estimated and the true position at each scout log row.
 
     The two logs have different sampling times (0.16 s and 0.1 s), so the true
@@ -228,10 +224,8 @@ def pose_errors(scout_rows: list[dict[str, str]], true_poses: list[Pose]) -> lis
         return []
     times = [p[0] for p in true_poses]  # once, not per row: a run has thousands of rows
     errors = []
-    for row in scout_rows:
-        t = float(row["t"])
-        true_xy = true_xy_at(true_poses, t, times)
-        errors.append((t, math.dist((float(row["est_x"]), float(row["est_y"])), true_xy)))
+    for t, x, y in scout[["t", "est_x", "est_y"]].to_numpy().tolist():
+        errors.append((t, math.dist((x, y), true_xy_at(true_poses, t, times))))
     return errors
 
 
@@ -263,9 +257,10 @@ def hugging_gaps_m(layout: "gen_maze.Layout", poses: list[Pose]) -> list[float]:
     return gaps
 
 
-def done_time(scout_rows: list[dict[str, str]]) -> float | None:
+def done_time(scout: pd.DataFrame) -> float | None:
     """Time of the first log row in state DONE, or None if the robot never finished."""
-    return next((float(r["t"]) for r in scout_rows if r["state"] == "DONE"), None)
+    times = scout.loc[scout["state"] == "DONE", "t"]
+    return float(times.iloc[0]) if len(times) else None
 
 
 def cut_times(done: dict[int, float | None], finishers: list[int]) -> tuple[dict[int, float], float]:
@@ -285,13 +280,13 @@ def cut_times(done: dict[int, float | None], finishers: list[int]) -> tuple[dict
     return cuts, end
 
 
-def wait_time(scout_rows: list[dict[str, str]]) -> float | None:
+def wait_time(scout: pd.DataFrame) -> float | None:
     """Seconds a robot spent in WAIT_PARTNER (first to last such log row), or None if never.
 
     The log has a row only every few steps, so the result can be up to one log
     period (about 0.16 s) short: a 30 s timeout shows as 29.86-29.98 s.
     """
-    times = [float(r["t"]) for r in scout_rows if r["state"] == "WAIT_PARTNER"]
+    times = scout.loc[scout["state"] == "WAIT_PARTNER", "t"].tolist()
     return times[-1] - times[0] if times else None
 
 
@@ -324,12 +319,13 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     # seed always gives the same numbers, however late the runner stopped Webots.
     cuts, mission_end = cut_times({r: done_time(scout_full[r]) for r in robot_ids}, run_experiments.finishers(setup))
     true = {r: [p for p in true_full[r] if p[0] <= cuts[r]] for r in robot_ids}
-    scout = {r: [row for row in scout_full[r] if float(row["t"]) <= cuts[r]] for r in robot_ids}
+    scout = {r: scout_full[r][scout_full[r]["t"] <= cuts[r]] for r in robot_ids}
+    survivor_logs = [read_csv(results_dir / f"survivors_{run_id}_r{r}.csv") for r in robot_ids]
     reports = [
-        (float(row["t"]), float(row["x"]), float(row["y"]))
-        for r in robot_ids
-        for row in read_csv(results_dir / f"survivors_{run_id}_r{r}.csv")
-        if row["source"] == "own"
+        tuple(row)
+        for log in survivor_logs
+        if not log.empty
+        for row in log.loc[log["source"] == "own", ["t", "x", "y"]].to_numpy().tolist()
     ]
 
     # Mission time: the last robot to finish. After a breakdown (T8) robot 2 never
@@ -342,8 +338,8 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     # Survivors.
     # The supervisor writes the true positions if it moved the survivors (setup SV).
     moved = read_csv(results_dir / f"survivors_true_{run_id}.csv")
-    if moved:
-        true_survivors = [(float(r["x"]), float(r["y"])) for r in moved]
+    if not moved.empty:
+        true_survivors = [tuple(xy) for xy in moved[["x", "y"]].to_numpy().tolist()]
     else:
         survivor_cells = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)
         true_survivors = [gen_maze.survivor_position_m(layout, *c) for c in survivor_cells]
@@ -379,7 +375,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     )
 
     errors = [e for r in robot_ids for _, e in pose_errors(scout[r], true[r])]
-    finals = [pose_errors(scout[r][-1:], true[r]) for r in robot_ids]
+    finals = [pose_errors(scout[r].tail(1), true[r]) for r in robot_ids]
     min_clearance = min((min(c) for c in clearances.values() if c), default=math.nan)
     gaps = [g for r in robot_ids for g in hugging_gaps_m(layout, true[r])]
     waits = [w for r in robot_ids if (w := wait_time(scout[r])) is not None]
@@ -425,63 +421,51 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     }
 
 
-def mean_or_blank(values: list[float]) -> float | str:
-    """Mean of the values rounded to 3 digits, or an empty cell if there are none."""
-    return round(statistics.fmean(values), 3) if values else ""
+AGGREGATED_METRICS = (
+    "time_s",
+    "time_all_survivors_s",
+    "time_full_coverage_s",
+    "distance_total_m",
+    "mean_pose_error_m",
+    "final_pose_error_m",
+    "survivor_pos_error_m",
+    "min_clearance_cm",
+    "gap_mean_cm",
+    "gap_std_cm",
+    "wait_partner_s",
+)
 
 
-def std_or_blank(values: list[float]) -> float | str:
-    """Sample standard deviation rounded to 3 digits, or empty with fewer than two values."""
-    return round(statistics.stdev(values), 3) if len(values) > 1 else ""
-
-
-def aggregate(rows: list[dict]) -> list[dict]:
+def aggregate(summary: pd.DataFrame) -> pd.DataFrame:
     """Means and standard deviations per (layout, setup, robot 2 delay) for the report tables.
 
-    The delay is part of the group because T7 gives each run its own start delay:
-    a mean over different delays would mix a setting we chose with run-to-run
-    spread. In every other setup the delay is 0, so the groups are the setups.
+    The delay is part of the group because T7 gives each run its own start delay: a mean
+    over different delays would mix a chosen setting with run-to-run spread. Empty
+    metrics (e.g. no mission time in a failed run) are left out of the mean.
     """
-    metrics = (
-        "time_s",
-        "time_all_survivors_s",
-        "time_full_coverage_s",
-        "distance_total_m",
-        "mean_pose_error_m",
-        "final_pose_error_m",
-        "survivor_pos_error_m",
-        "min_clearance_cm",
-        "gap_mean_cm",
-        "gap_std_cm",
-        "wait_partner_s",
-    )
-    out = []
-    for key in sorted({(r["layout"], r["setup"], float(r["robot2_delay_s"])) for r in rows}):
-        group = [r for r in rows if (r["layout"], r["setup"], float(r["robot2_delay_s"])) == key]
-        row: dict = {
-            "layout": key[0],
-            "setup": key[1],
-            "kind": group[0].get("kind", ""),
-            "robot2_delay_s": key[2],
+    rows = []
+    for (layout, setup, _), group in summary.groupby(["layout", "setup", "robot2_delay_s"]):
+        row = {
+            "layout": layout,
+            "setup": setup,
+            "kind": group["kind"].iloc[0],
+            "robot2_delay_s": float(group["robot2_delay_s"].iloc[0]),
             "runs": len(group),
-            "success_rate": round(sum(str(r["success"]) == "True" for r in group) / len(group), 3),
-            "collisions": sum(int(r["collisions"]) for r in group),
-            "hazard_entries": sum(int(r["hazard_entries"]) for r in group),
+            "success_rate": round(group["success"].mean(), 3),
+            "collisions": int(group["collisions"].sum()),
+            "hazard_entries": int(group["hazard_entries"].sum()),
         }
-        for metric in metrics:
-            values = [float(r[metric]) for r in group if r[metric] != ""]
-            row[f"{metric}_mean"] = mean_or_blank(values)
-            row[f"{metric}_std"] = std_or_blank(values)
-        out.append(row)
-    return out
+        for metric in AGGREGATED_METRICS:
+            values = group[metric].dropna().tolist()
+            row[f"{metric}_mean"] = round(statistics.fmean(values), 3) if values else ""
+            row[f"{metric}_std"] = round(statistics.stdev(values), 3) if len(values) > 1 else ""
+        rows.append(row)
+    return pd.DataFrame(rows)
 
 
-def write_csv(path: Path, rows: list[dict], columns: tuple[str, ...] | list[str]) -> None:
-    """Write rows to a CSV file with the given column order."""
-    with path.open("w", newline="", encoding="utf-8") as file:
-        writer = csv.DictWriter(file, fieldnames=list(columns))
-        writer.writeheader()
-        writer.writerows(rows)
+def write_csv(path: Path, table: pd.DataFrame) -> None:
+    # CRLF and empty cells, as the csv module wrote them, so the committed files stay comparable.
+    table.to_csv(path, index=False, lineterminator="\r\n")
 
 
 def main() -> int:
@@ -491,10 +475,9 @@ def main() -> int:
     if not rows:
         print("no experiment runs found in results/")
         return 1
-    write_csv(RESULTS_DIR / "summary.csv", rows, SUMMARY_COLUMNS)
-    as_text = read_csv(RESULTS_DIR / "summary.csv")  # same value types as a later reader sees
-    by_setup = aggregate(as_text)
-    write_csv(RESULTS_DIR / "summary_by_setup.csv", by_setup, list(by_setup[0]))
+    write_csv(RESULTS_DIR / "summary.csv", pd.DataFrame(rows, columns=list(SUMMARY_COLUMNS)))
+    # Aggregate what was written, so the values are the ones a later reader sees.
+    write_csv(RESULTS_DIR / "summary_by_setup.csv", aggregate(read_csv(RESULTS_DIR / "summary.csv")))
     print(f"{len(rows)} runs -> results/summary.csv, results/summary_by_setup.csv")
     return 0
 

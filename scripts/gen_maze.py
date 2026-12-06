@@ -141,9 +141,7 @@ def parse_layout(text: str) -> Layout:
         raise ValueError(f"layout needs exactly one {START_CHAR!r} start cell, found {n_starts}")
     n_second = sum(row.count(SECOND_START_CHAR) for row in rows)
     if n_second > 1:
-        raise ValueError(
-            f"layout may have at most one second start cell {SECOND_START_CHAR!r}, found {n_second}"
-        )
+        raise ValueError(f"layout may have at most one second start cell {SECOND_START_CHAR!r}, found {n_second}")
     return Layout(rows)
 
 
@@ -452,8 +450,7 @@ def _sign_text_bars(text: str) -> list[tuple[float, float, float, float, float]]
 
 
 def _exit_sign_node(layout: Layout, index: int, start_row: int, start_col: int) -> str:
-    """Build a green "EXIT A" (or "EXIT B") sign on top of the wall just north of one start cell.
-    """
+    """Build a green "EXIT A" (or "EXIT B") sign on top of the wall just north of one start cell."""
     if start_row == 0 or layout.rows[start_row - 1][start_col] != WALL_CHAR:
         return ""
     if layout.cell_size_m < SIGN_WIDTH_M:
