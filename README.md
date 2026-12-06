@@ -369,7 +369,7 @@ The setups are listed in the docstring of `scripts/run_experiments.py`: `T1R`, `
 
 The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8R only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
 
-**Parallel runs.** Each headless Webots still connects to the desktop's display to draw the robot cameras. The default is 6 runs in parallel (fewer on small machines); 15 crashed the desktop's X server (Xwayland). `--xvfb` gives the batch its own virtual display instead: it never touches the desktop and allows more workers (`--workers N`), with identical results, but the cameras are then drawn by the CPU and runs are about 2.5 times slower. Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
+**Parallel runs.** Each headless Webots still connects to the desktop's display to draw the robot cameras. The default is 6 runs in parallel (fewer on small machines); 15 crashed the desktop's X server (Xwayland). `--xvfb` gives the batch its own virtual display instead: it never touches the desktop and allows more workers (`--workers N`), with identical results, but the cameras are then drawn by the CPU and runs are about 2.5 times slower. Smaller runs: `--layouts maze_a --setups T3R --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
 
 ---
 

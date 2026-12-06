@@ -65,9 +65,9 @@ total.** Every run has a limit of 300 s of simulated time.
 | Partner breakdown | 2 (robot 2 stops at 40 s) | on | smooth | Experiment 3 |
 | Survivors off the wall | 2 | on | smooth | Experiment 5 |
 
-The setup "Survivors off the wall" was run without the added sensor noise. It is compared
-with "Two robots with radio", which has the noise; that comparison is fair, because the
-noise only makes a run harder.
+The setup "Survivors off the wall" ran without the added sensor noise and start offsets,
+so under easier conditions than the realistic runs it is compared with ("Two robots with
+radio"); its failures are therefore not caused by noise.
 
 ### 1.3 Metrics
 
@@ -176,7 +176,7 @@ rule to follow the wall?
 **Figure 2.** How much the distance to the right-hand wall varies while the robot follows
 it (standard deviation), smooth vs simple steering, per maze. Mean of 5 runs.
 
-**Table 5.** Steering results, mean of 5 runs.
+**Table 5.** Steering results, mean of 5 runs; closest to a wall: smallest value in any of the 5 runs.
 
 | Maze | Steering | Mission time (s) | Gap mean (cm) | Gap variation (cm) | Closest to a wall (cm) |
 |---|---|---|---|---|---|
@@ -267,8 +267,8 @@ round trip in each maze. The error rises on the way out and falls again on the w
 | Average error during a run | 2.3–3.2 cm (per setup and maze) |
 | Largest error in any run | 8.6 cm |
 | Error at the other entrance (two robots with radio) | 5.5 ± 1.6 cm |
-| Error per metre of distance from the start | 2.4–2.6 cm |
-| One robot back at its start after the round trip | 2.2 cm on average (largest on the way: 4.5 cm) |
+| Error per metre of distance from the start (one robot, one run per maze) | 2.4–2.6 cm |
+| One robot back at its start after the round trip | 2.2 cm on average (on the way out it reaches 4.5 cm on average) |
 | Reported survivor position vs true position | 2.6 cm on average |
 
 - **The estimate is good enough.** The largest error (8.6 cm) is far below the 30 cm the
@@ -339,7 +339,7 @@ obstacle as a survivor rather than a wall.
 | H5: the wait timeout lets the remaining robot finish | 14 of 15 runs; maze_c has only 7–8 s to spare | Confirmed |
 
 The design works: 74 of 75 realistic runs succeed, with no collisions and no robot on a
-hazard. Teamwork with a single radio message halves the mission time, smooth steering is
+hazard. Teamwork with one short status message halves the mission time, smooth steering is
 safer and faster than simple steering, and compass-aided odometry stays within a few
 centimetres.
 
@@ -347,8 +347,9 @@ centimetres.
 
 1. **Survivors must lie in the robot's lane** (Experiment 5): with survivors away from the
    wall, 12 of 15 runs fail. This is the main limitation.
-2. **Survivor messages are sent only once,** so a lost radio message leaves the partner's
-   list incomplete (the mission itself does not depend on it).
+2. **Survivor and hazard messages are sent only once** (not tested in this chapter), so a
+   lost radio message leaves the partner's list incomplete; the mission itself does not
+   depend on it.
 3. **The large maze has little time reserve** when a partner fails (Experiment 3).
 4. **Everything was tested in simulation only,** with the noise we added. Real robots
    would add wheel slip, changing light and radio effects that were not modelled.
