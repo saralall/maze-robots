@@ -1,7 +1,7 @@
 """Supervisor controller: logs the true pose of nodes ROBOT_1 and ROBOT_2 to results/true_<world>.csv.
 
-For the analysis only; it never sends anything to the robots. Optionally it moves the survivors (SV)
-or start poses (SO) at t = 0 and draws the demo visuals. NAME=VALUE arguments override supervisor_config.py.
+For the analysis only; it never sends anything to the robots. Optionally it moves the survivors
+or start poses at t = 0 and draws the demo visuals. NAME=VALUE arguments override supervisor_config.py.
 """
 
 import csv
@@ -27,7 +27,7 @@ RESULTS_DIR = ROOT / "results"
 
 
 def apply_scenario(supervisor, nodes: dict, layout_path: Path, run_id: str) -> list[tuple[float, float]] | None:
-    """Move the survivors (SV) and/or the robots (SO) at t = 0; return the new survivor positions if moved."""
+    """Move the survivors and/or the robots at t = 0; return the new survivor positions if moved."""
     seed = supervisor_config.SEED
     moved = None
     if supervisor_config.VARY_SURVIVORS:

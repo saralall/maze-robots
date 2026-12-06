@@ -18,11 +18,10 @@ START_POSES = {
 
 # --- run settings (the batch runner overrides these; defaults are for a run from the window)
 RUN_ID = "dev"  # shared with the supervisor's log, so the logs can be joined
-SEED = 0  # seeds the extra sensor noise and the radio message loss
+SEED = 0  # seeds the extra sensor noise
 # Off: the robot sends nothing, ignores what it receives and drives the full round trip.
 RADIO_ENABLED = True
-ROBOT_2_START_DELAY_S = 0.0  # T7: robot 2 stands still this long (it still senses and logs)
-ROBOT_2_FAIL_AT_S = 0.0  # T8: robot 2 stops and goes silent from this time on (0 = never)
+ROBOT_2_FAIL_AT_S = 0.0  # partner failure: robot 2 stops and goes silent from this time on (0 = never)
 
 # --- wall follower (motion.py), tuned in the 30 cm motion tests
 MODE = "p"  # "p" (PD with compass damping) or "bang_bang"
@@ -83,10 +82,9 @@ REPORT_STOP_S = 1.0  # short: maze_c leaves only 10-15 s of the time limit for a
 
 # --- radio and log
 STATUS_PERIOD_S = 1.0  # the partner may miss single packets
-RADIO_DROP_RATE = 0.0  # share of received messages dropped (experiment L25-L90)
 LOG_EVERY_N_STEPS = 5  # plus a row at every state change
 
-# --- extra sensor noise (experiments N1-N4, T*R); 0 = off
+# --- extra sensor noise (the realistic experiment runs); 0 = off
 NOISE_ENC_STD_RAD = 0.0  # per wheel and step
 WHEEL_SCALE_ERROR = 0.0  # the right wheel reads this much too long (0.02 = 2 %)
 COMPASS_NOISE_STD_RAD = 0.0

@@ -6,10 +6,7 @@ Pure Python: the emitter and receiver are passed in, so the module is tested wit
 
 import json
 import math
-import random
 from typing import TYPE_CHECKING
-
-import config
 
 if TYPE_CHECKING:
     from controller import Emitter, Receiver
@@ -39,11 +36,6 @@ def is_new_place(pos: tuple[float, float], known: list[tuple[float, float]], rad
     return all(math.dist(pos, other) > radius_m for other in known)
 
 
-def keep_message(rng: random.Random, drop_rate: float) -> bool:
-    """Decide whether a received message survives the simulated packet loss."""
-    return rng.random() >= drop_rate
-
-
 class Radio:
     """The robot's emitter and receiver on the shared channel."""
 
@@ -51,8 +43,6 @@ class Radio:
         self.emitter = emitter
         self.receiver = receiver
         self.robot_id = robot_id
-        # Its own generator, so message loss never shifts the sensor-noise draws.
-        self.drop_rng = random.Random(f"radio-{config.SEED}-{robot_id}")
         # Both use the e-puck PROTO's default channel 1, which the supervisor listens on too.
         receiver.enable(time_step_ms)
 
@@ -67,10 +57,6 @@ class Radio:
         while self.receiver.getQueueLength() > 0:
             msg = decode(self.receiver.getString())
             self.receiver.nextPacket()
-            if (
-                msg is not None
-                and msg.get("robot") != self.robot_id
-                and keep_message(self.drop_rng, config.RADIO_DROP_RATE)
-            ):
+            if msg is not None and msg.get("robot") != self.robot_id:
                 messages.append(msg)
         return messages

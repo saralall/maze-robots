@@ -84,7 +84,7 @@ def capture(layout: str, args: argparse.Namespace) -> Path:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Screenshots of maze runs with the demo visuals on.")
     parser.add_argument("--layouts", nargs="+", default=["maze_a"], choices=run_experiments.LAYOUTS)
-    parser.add_argument("--setup", default="T3", choices=run_experiments.SETUPS)
+    parser.add_argument("--setup", default="T3R", choices=run_experiments.SETUPS)
     parser.add_argument("--times", default="1", help="simulated seconds, comma separated")
     parser.add_argument("--top", type=float, default=0.0, metavar="METRES", help="also a top view from this height")
     parser.add_argument("--follow", type=int, default=0, choices=[0, 1, 2], help="close-up of this robot")
