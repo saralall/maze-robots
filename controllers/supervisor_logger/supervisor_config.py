@@ -1,92 +1,54 @@
-"""Tunable numbers of the supervisor: demo visuals and scenario variation (the scouts use controllers/scout/config.py).
+"""Tunable numbers of the supervisor: run id, demo visuals and scenario variation.
 
-The visuals (robot trails, a text overlay and a green ball above each survivor
-once it is reported by radio) only make the demo easier to follow. They live in the
-Supervisor, which may read true positions for logging and display; the robots
-never get any of this information. Each value can be overridden for one run with
-a NAME=VALUE controller argument after the run id, e.g. VISUALS=0 (the batch
-runners do that, because nobody watches a headless run).
-
-This module uses no devices and imports nothing from Webots.
+Each value can be overridden for one run with a NAME=VALUE controller argument
+(the batch runner sets RUN_ID, SEED and VISUALS=0).
 """
 
-# Master switch. Off: the supervisor only logs true poses, as before.
+RUN_ID = "dev"  # shared with the scouts' logs, so the logs can be joined
 VISUALS = True
 
-# --- trails --------------------------------------------------------------------
-# One point is added every N steps (32 ms each): about 3 points per second is a
-# smooth line, and fewer points keep the window fast.
-TRAIL_EVERY_N_STEPS = 10
-# The trail stops growing after this many points (300 s / 0.32 s = 938 points).
-TRAIL_MAX_POINTS = 1000
-# Drawn just above the floor as a 1-pixel line with no boundingObject, hidden from
-# both robot cameras. Runs with it give the same robot logs as runs without the
-# visuals. (A wider flat strip, tried instead, did change the runs, so the line
-# stays 1 pixel wide.)
+# --- trails
+TRAIL_EVERY_N_STEPS = 10  # about 3 points per second: smooth, and the window stays fast
+TRAIL_MAX_POINTS = 1000  # 300 s / 0.32 s = 938 points
+# A 1-pixel line just above the floor. A wider flat strip changed the robots' runs.
 TRAIL_HEIGHT_M = 0.002
-# Robot 1 strong blue, robot 2 magenta, as RGB in 0..1: both stand out on the
-# wooden floor (amber was invisible on it) and from each other (blue and purple
-# were too alike). Never red or orange: those would pass the survivor colour test
-# (red >= 2 x green and blue) if a camera ever saw them; magenta does not.
-# The robot's overlay line has the same colour, so the overlay is the legend.
+# Blue and magenta stand out on the wooden floor and from each other. Never red or
+# orange: a camera could take them for a survivor (red >= 2 x green and blue).
 TRAIL_COLORS = {1: (0.0, 0.3, 1.0), 2: (0.85, 0.0, 0.85)}
 
-# --- overlay -------------------------------------------------------------------
-# Redrawing the label every step slows the window; every 5 steps (0.16 s) still
-# looks live.
-LABEL_EVERY_N_STEPS = 5
-# A label has one colour, so every line is its own label: slots LABEL_ID ...
-# LABEL_ID + MAX_LINES - 1, and the panel behind them the next MAX_LINES slots.
-LABEL_ID = 0
-LABEL_X = 0.01  # left edge, as a fraction of the 3D view width
-# Top edge, as a fraction of the 3D view height. Webots puts the small camera
-# overlay (a fixed number of pixels) in the top-left corner, so the text starts
-# below it even in a small window. The start
-# view (scripts/gen_maze.py) keeps the left quarter of the view free of the maze
-# for the text.
-LABEL_Y = 0.14
-LABEL_SIZE = 0.055  # font size, as a fraction of the 3D view height
-# Distance between two lines, as a fraction of the 3D view height. Webots draws a
-# line about half the font size high (measured in screenshots).
-LABEL_LINE_STEP = 0.027
-LABEL_COLOR = 0x000000  # black; robot lines use their trail colour instead
-LABEL_FONT = "Lucida Console"  # monospace, so the lines stay aligned
-RECENT_MESSAGES = 2  # radio events shown at the bottom of the overlay
-# time + 2 robots + survivors/coverage + events
-MAX_LINES = 4 + RECENT_MESSAGES
-# A light panel behind the text keeps it readable on the dark sky, the light
-# arena and the black hazards alike: Webots labels have no background, so each
-# panel line is a label of full block characters, partly transparent (0 = opaque).
-PANEL_CHAR = "\u2588"
+# --- overlay (positions and sizes are fractions of the 3D view)
+LABEL_EVERY_N_STEPS = 5  # every step slows the window; 0.16 s still looks live
+LABEL_ID = 0  # text labels LABEL_ID.., panel labels LABEL_ID + MAX_LINES..
+LABEL_X = 0.01
+LABEL_Y = 0.14  # below Webots' camera overlay in the top-left corner
+LABEL_SIZE = 0.055
+LABEL_LINE_STEP = 0.027  # Webots draws a line about half the font size high
+LABEL_COLOR = 0x000000  # robot lines use their trail colour, so the overlay is the legend
+LABEL_FONT = "Lucida Console"  # monospace keeps the lines aligned
+RECENT_MESSAGES = 2
+MAX_LINES = 4 + RECENT_MESSAGES  # time, 2 robots, survivors/coverage, events
+# The panel keeps the text readable on the sky, the arena and the black hazards alike.
+PANEL_CHAR = "█"
 PANEL_COLOR = 0xFFFFFF
 PANEL_TRANSPARENCY = 0.15
 
-# --- radio and survivors ---------------------------------------------------------
-# The scouts' channel (scout config RADIO_CHANNEL). The supervisor gets its own copy
-# of every packet, so listening takes nothing away from the robots.
-RADIO_CHANNEL = 1
-# A reported survivor position within this of a cylinder counts as that cylinder.
-# Survivors are at least two cells (0.6 m) apart; reports were within about 0.05 m.
-SURVIVOR_MATCH_RADIUS_M = 0.3
-# A reported survivor gets a green ball floating above it (RGB 0..1). The ball is
-# hidden from both robot cameras and has no physics.
+# --- radio and survivors
+RADIO_CHANNEL = 1  # the scouts' channel
+SURVIVOR_MATCH_RADIUS_M = 0.3  # survivors are >= 0.6 m apart; reports were within about 0.05 m
 FOUND_COLOR = (0.0, 0.8, 0.0)
 FOUND_MARKER_RADIUS_M = 0.03  # as wide as the survivor cylinder
-FOUND_MARKER_HEIGHT_M = 0.15  # ball centre; the cylinder is 0.1 m tall
+FOUND_MARKER_HEIGHT_M = 0.15  # the cylinder is 0.1 m tall
 
-# --- scenario variation (experiments SV and SO) ------------------------------------
-# The supervisor can change the scenario once at t = 0, before the robots move. All
-# off by default, so the worlds and the verification runs (T1-T8) stay as they are.
-SEED = 0  # the run's seed (set by the batch runner); picks the random variation
-# SV: move each survivor sideways inside its dead end, to a random distance from the
-# right wall in this range (metres). 0.045 is where gen_maze puts it (in the lane of
-# a robot that hugs the right wall); 0.15 is the middle of a 30 cm corridor.
+# --- scenario variation at t = 0 (experiments SV and SO; off by default)
+SEED = 0
+# SV: each survivor moves to a random distance from the right wall of its dead end.
+# 0.045 m is where gen_maze puts it (in the lane of a right-wall follower); 0.15 m is the
+# middle of a 30 cm corridor.
 VARY_SURVIVORS = False
 SURVIVOR_LANE_MIN_M = 0.045
 SURVIVOR_LANE_MAX_M = 0.15
-# SO: shift each robot's start by up to this much in x and y (metres) and turn it by
-# up to this much (radians). The robots still think they start at START_POSES, so
-# their odometry position starts with exactly the shift. The turn gives no heading
-# error (the heading comes from the compass); it tests how the wall follower recovers.
+# SO: shift each robot by up to this much in x and y and turn it by up to this much.
+# The robots still think they start at START_POSES, so odometry starts with exactly the
+# shift; the turn gives no heading error (the compass), it tests the wall follower.
 START_OFFSET_MAX_M = 0.0
 START_OFFSET_MAX_RAD = 0.0

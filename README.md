@@ -323,36 +323,22 @@ Or in Webots: **File → Open World…** → pick a file in `worlds/`.
 ### In the Webots window
 
 1. `webots worlds/maze_a.wbt` (or `maze_b`, `maze_c`) from the project root.
-2. Both robots already run the `scout` controller; `controllerArgs` hold the robot id (`"1"` / `"2"`).
+2. Both robots already run the `scout` controller; each takes its id from its name (`robot_1` / `robot_2`).
 3. Press **Run** (▶). Expected behaviour:
    - Each robot follows the right wall from its own entrance.
    - The green body LED lights at each survivor.
    - It turns around in front of each dark hazard tile.
    - The first robot to reach the other entrance waits there, and both stop when the second one arrives.
-4. The console prints each robot's state changes. The window runs in real time, so it takes about 1.5 min (maze_a) to 2 min (maze_c) until both stop. Logs go to `results/scout_dev_r1.csv` and `_r2.csv` (overwritten each run); the supervisor appends to `results/true_<world>.csv` with run id `dev`.
+4. The console prints each robot's state changes. The window runs in real time, so it takes about 1.5 min (maze_a) to 2 min (maze_c) until both stop. Logs go to `results/scout_dev_r1.csv` and `_r2.csv` (overwritten each run); the supervisor writes `results/true_<world>.csv` with run id `dev` (also overwritten).
 5. **Close without saving** (*File → Revert World* or quit → *Don't save*): world files are only made by `scripts/gen_maze.py`.
 
-Settings can be changed for one run with extra `controllerArgs` entries of the form `NAME=VALUE`, for example `RADIO_ENABLED=0` or `MODE=bang_bang` (names from `controllers/scout/config.py`).
+Settings can be changed for one run with `controllerArgs` entries of the form `NAME=VALUE`, for example `RADIO_ENABLED=0` or `MODE=bang_bang` (names from `controllers/scout/config.py`).
 
 ### Demo (what the window shows)
 
 - **Visuals are on by default.** The supervisor draws a trail behind each robot (robot 1 blue, robot 2 magenta), shows an overlay at the top left on a light panel (time, each robot's route and state from its radio status in its trail colour, so the overlay is the legend, survivors reported, coverage and the last 2 radio events) and puts a green ball above each survivor once it is reported by radio. The robots never see any of it: the trails and balls are hidden from their cameras and have no physics. Off: add `"VISUALS=0"` to the supervisor's `controllerArgs` (names from `controllers/supervisor_logger/supervisor_config.py`). Nothing appears in the robots' own logs.
-- **Partner failure (T8) in the window:** add `"ROBOT_2_FAIL_AT_S=40"` as a second `controllerArgs` entry of `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
+- **Partner failure (T8) in the window:** add `controllerArgs [ "ROBOT_2_FAIL_AT_S=40" ]` to `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
 - **The robot's camera view:** *Overlays → Camera Devices → camera* (per robot) shows what the survivor detection sees.
-
-### Screenshots (no window needed)
-
-`scripts/capture.py` runs a maze with the demo visuals on and saves images of the 3D view to `results/screens/<maze>/` (git-ignored). It renders on a virtual screen (`xvfb-run`; package `xorg-server-xvfb` on Arch, `xorg-x11-server-Xvfb` on Fedora, `xvfb` on Debian/Ubuntu), on the CPU, so keep runs short:
-
-```bash
-uv run python scripts/capture.py --layouts maze_a maze_b maze_c --times 1 --worst-overlay  # framing + overlay, ~10 s per maze
-uv run python scripts/capture.py --layouts maze_c --times 25        # trails after 25 s of driving
-uv run python scripts/capture.py --layouts maze_a --times 9 --follow 1   # close-up of robot 1
-```
-
-`--worst-overlay` shows the longest overlay text of a real run (end of maze_c) already at t = 1 s. `--top 4` adds a straight-down view from 4 m, `--window` uses the real display. The mazes run one after another; the run's logs are deleted afterwards. The script exits with code 1 if a maze gave no images (rerun with `--window` to see Webots' errors).
-
-**Image size.** The images are as large as Webots' 3D view, and Webots reuses the window layout it saved last time (`~/.config/Cyberbotics/Webots-R2025a.conf`), side panels included. `--screen` (default 1280x720) only sets the virtual screen, which must be at least that large. For large report images: open Webots once, maximise the window, close the scene tree, text editor and console, then quit; later captures use that layout.
 
 ### Experiments (headless)
 
@@ -379,9 +365,6 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── controllers/          # Robot programs, one folder per controller
 │   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
 │   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (SV, SO)
-│   ├── capture/          #   Screenshots of the 3D view (used by scripts/capture.py only)
-│   ├── motion_common/    #   Webots side of the motion test controllers
-│   ├── motion_test_30/ motion_test_12/  # Wall-following test controllers
 │   └── check_python/     #   Setup check: Python path + numpy status
 ├── libraries/            # Webots project folder (shared libraries; unused for now)
 ├── plugins/              # Webots project folder (physics, remote control, robot windows)
@@ -389,11 +372,8 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── docs/                 # Experiment write-up, images
 ├── results/              # Summary CSVs and charts (raw per-run logs are git-ignored)
 ├── scripts/
-│   ├── capture.py        # Screenshots of a run with the demo visuals (virtual screen)
 │   ├── check_env.py      # Smoke-tests every Python package
 │   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
-│   ├── gen_dev_worlds.py # Regenerates the dev worlds (worlds/dev_*.wbt)
-│   ├── run_motion_tests.py  # Headless wall-following tests
 │   └── run_experiments.py   # Headless scout experiments (T1-T8 and the V/W/G/N/SV/SO experiments)
 ├── tests/                # pytest tests of the pure-logic modules
 ├── worlds/               # Webots world files (.wbt), generated; layouts/ has the drawings
@@ -417,7 +397,6 @@ worlds/.*.jpg
 results/true_*.csv       # raw per-run logs; only summaries and charts are committed
 results/scout_*.csv
 results/survivors_*.csv
-results/screens/         # screenshots from scripts/capture.py
 ```
 
 ---

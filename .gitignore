@@ -239,5 +239,3 @@ results/true_*.csv
 # Raw per-run logs of the scouts (summary CSVs and charts are committed)
 results/scout_*.csv
 results/survivors_*.csv
-# Screenshots from scripts/capture.py (pick report images by hand)
-results/screens/

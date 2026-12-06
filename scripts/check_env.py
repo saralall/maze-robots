@@ -80,9 +80,7 @@ def main() -> int:
             print(f"CPU      {name}: illegal instruction -> CPU too old for this build")
             failed += 1
         else:
-            print(
-                f"FAIL     {name} (code {result.returncode}): {result.stderr.strip()[:2000]}"
-            )
+            print(f"FAIL     {name} (code {result.returncode}): {result.stderr.strip()[:2000]}")
             failed += 1
     print(f"\n{len(CHECKS) - failed}/{len(CHECKS)} checks passed")
     return 1 if failed else 0

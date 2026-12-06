@@ -154,7 +154,13 @@ SECOND_START_CHAR = "2"
 # Second robot start cell facing west; used by the head-on "passing" dev world.
 SECOND_START_WEST_CHAR = "<"
 VALID_CHARS = {
-    WALL_CHAR, FLOOR_CHAR, START_CHAR, SECOND_START_CHAR, SECOND_START_WEST_CHAR, SURVIVOR_CHAR, HAZARD_CHAR,
+    WALL_CHAR,
+    FLOOR_CHAR,
+    START_CHAR,
+    SECOND_START_CHAR,
+    SECOND_START_WEST_CHAR,
+    SURVIVOR_CHAR,
+    HAZARD_CHAR,
 }
 
 # Grid directions as (row step, column step); row 0 is north. Listed counter-clockwise
@@ -263,6 +269,13 @@ def cell_center_m(layout: Layout, row: float, col: float) -> tuple[float, float]
     x_m = (col - (layout.n_cols - 1) / 2) * layout.cell_size_m
     y_m = ((layout.n_rows - 1) / 2 - row) * layout.cell_size_m
     return x_m, y_m
+
+
+def cell_of(layout: Layout, x_m: float, y_m: float) -> tuple[int, int]:
+    """Return the (row, col) of the cell that contains a world point (inverse of cell_center_m)."""
+    col = round(x_m / layout.cell_size_m + (layout.n_cols - 1) / 2)
+    row = round((layout.n_rows - 1) / 2 - y_m / layout.cell_size_m)
+    return row, col
 
 
 def wall_runs(layout: Layout) -> list[tuple[int, int, int]]:
@@ -656,8 +669,11 @@ def _letter_strokes(
         "A": [(-w / 4, 0.0, leg, s, -leg_slope), (w / 4, 0.0, leg, s, leg_slope), (0.0, -h / 8, 0.6 * w, s, 0.0)],
         "B": [
             (left, 0.0, h, s, upright),
-            (-s / 2, top, w - s, s, 0.0), (-s / 2, 0.0, w - s, s, 0.0), (-s / 2, bottom, w - s, s, 0.0),
-            (right, (half + s) / 2, half, s, upright), (right, -(half + s) / 2, half, s, upright),
+            (-s / 2, top, w - s, s, 0.0),
+            (-s / 2, 0.0, w - s, s, 0.0),
+            (-s / 2, bottom, w - s, s, 0.0),
+            (right, (half + s) / 2, half, s, upright),
+            (right, -(half + s) / 2, half, s, upright),
         ],
     }
     return strokes[letter]
@@ -678,8 +694,10 @@ def _sign_text_bars(text: str) -> list[tuple[float, float, float, float, float]]
     for letter, width_m in zip(text, widths, strict=True):
         center_m = letter_x_m + width_m / 2
         if letter != " ":
-            bars += [(center_m + x_m, up_m, length_m, thick_m, angle_rad)
-                     for x_m, up_m, length_m, thick_m, angle_rad in _letter_strokes(letter)]
+            bars += [
+                (center_m + x_m, up_m, length_m, thick_m, angle_rad)
+                for x_m, up_m, length_m, thick_m, angle_rad in _letter_strokes(letter)
+            ]
         letter_x_m += width_m + LETTER_GAP_M
     return bars
 
@@ -875,10 +893,8 @@ def _epuck_node(
     turret slot). The radio ``emitter`` and ``receiver`` are already built into
     the E-puck PROTO (channel 1), so they are not added again: a second device
     with the same name would make ``getDevice()`` ambiguous.
-    Each robot also gets a unique name (e.g. "robot_1"), because Webots requires
-    robot names to be unique and both would otherwise be called "e-puck".
-    The robot id (1 or 2) is passed as the controller's first argument, so the
-    scout controller can read it from ``sys.argv[1]``.
+    Each robot also gets a unique name (e.g. "robot_1"): Webots requires unique robot
+    names, and the scout takes its id from it.
 
     Args:
         layout: The maze, used for coordinates.
@@ -892,16 +908,12 @@ def _epuck_node(
         An E-puck node, facing east unless a heading is given.
     """
     x_m, y_m = cell_center_m(layout, row, col)
-    robot_id = def_name.split("_")[-1]  # "ROBOT_1" -> "1"
     # No rotation line for the usual east-facing start, so existing worlds do not change.
     rotation = f"  rotation 0 0 1 {heading_rad:.4f}\n" if heading_rad else ""
     return f"""DEF {def_name} E-puck {{
   translation {x_m:.4f} {y_m:.4f} {ROBOT_START_Z_M:.4f}
 {rotation}  name "{def_name.lower()}"
   controller "{controller}"
-  controllerArgs [
-    "{robot_id}"
-  ]
   groundSensorsSlot [
     E-puckGroundSensors {{
     }}
@@ -954,7 +966,7 @@ def build_world(layout: Layout, robot_controller: str = ROBOT_CONTROLLER) -> str
     # receiver gets its own copy of a packet, so the robots lose nothing.
     parts.append(
         f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n'
-        f'  children [\n    Receiver {{\n      channel {RADIO_CHANNEL}\n    }}\n  ]\n}}\n'
+        f"  children [\n    Receiver {{\n      channel {RADIO_CHANNEL}\n    }}\n  ]\n}}\n"
     )
     return "\n".join(parts)
 
@@ -973,7 +985,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("layout", help="layout .txt file")
     parser.add_argument("world", help=".wbt file to write")
     parser.add_argument(
-        "--cell-size", type=float, default=CELL_SIZE_M, metavar="METRES",
+        "--cell-size",
+        type=float,
+        default=CELL_SIZE_M,
+        metavar="METRES",
         help=f"cell (= corridor) width in metres; default {CELL_SIZE_M}",
     )
     args = parser.parse_args(argv)

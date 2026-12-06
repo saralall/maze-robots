@@ -67,10 +67,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-
-import run_motion_tests  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-
 sys.path.insert(0, str(ROOT / "controllers" / "scout"))
+
+import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
+
 import config as scout_config  # the scout's defaults, for the summary columns
 
 RESULTS_DIR = ROOT / "results"
@@ -91,48 +91,100 @@ T3_OVERRIDES = SETUPS["T3"]["overrides"]
 # about 0.12 rad at 0.08 m/s; the systematic errors (wheel scale, compass bias) are
 # what odometry can't average out.
 NOISE_LEVELS = {
-    1: {"NOISE_ENC_STD_RAD": 0.002, "WHEEL_SCALE_ERROR": 0.005, "COMPASS_NOISE_STD_RAD": 0.01,
-        "COMPASS_BIAS_RAD": 0.005, "IR_NOISE_REL": 0.02},
-    2: {"NOISE_ENC_STD_RAD": 0.005, "WHEEL_SCALE_ERROR": 0.01, "COMPASS_NOISE_STD_RAD": 0.02,
-        "COMPASS_BIAS_RAD": 0.01, "IR_NOISE_REL": 0.05},
-    3: {"NOISE_ENC_STD_RAD": 0.01, "WHEEL_SCALE_ERROR": 0.02, "COMPASS_NOISE_STD_RAD": 0.05,
-        "COMPASS_BIAS_RAD": 0.02, "IR_NOISE_REL": 0.1},
-    4: {"NOISE_ENC_STD_RAD": 0.02, "WHEEL_SCALE_ERROR": 0.04, "COMPASS_NOISE_STD_RAD": 0.1,
-        "COMPASS_BIAS_RAD": 0.04, "IR_NOISE_REL": 0.2},
+    1: {
+        "NOISE_ENC_STD_RAD": 0.002,
+        "WHEEL_SCALE_ERROR": 0.005,
+        "COMPASS_NOISE_STD_RAD": 0.01,
+        "COMPASS_BIAS_RAD": 0.005,
+        "IR_NOISE_REL": 0.02,
+    },
+    2: {
+        "NOISE_ENC_STD_RAD": 0.005,
+        "WHEEL_SCALE_ERROR": 0.01,
+        "COMPASS_NOISE_STD_RAD": 0.02,
+        "COMPASS_BIAS_RAD": 0.01,
+        "IR_NOISE_REL": 0.05,
+    },
+    3: {
+        "NOISE_ENC_STD_RAD": 0.01,
+        "WHEEL_SCALE_ERROR": 0.02,
+        "COMPASS_NOISE_STD_RAD": 0.05,
+        "COMPASS_BIAS_RAD": 0.02,
+        "IR_NOISE_REL": 0.1,
+    },
+    4: {
+        "NOISE_ENC_STD_RAD": 0.02,
+        "WHEEL_SCALE_ERROR": 0.04,
+        "COMPASS_NOISE_STD_RAD": 0.1,
+        "COMPASS_BIAS_RAD": 0.04,
+        "IR_NOISE_REL": 0.2,
+    },
 }
 for _speed in (0.06, 0.10, 0.12, 0.14, 0.16):
     SETUPS[f"V{round(_speed * 100):02d}"] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, f"CRUISE_SPEED_M_S={_speed}"], "exploratory": True}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, f"CRUISE_SPEED_M_S={_speed}"],
+        "exploratory": True,
+    }
 for _target in (95, 125):
     SETUPS[f"W{_target:03d}"] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, f"RIGHT_TARGET_IR={_target}.0"], "exploratory": True}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, f"RIGHT_TARGET_IR={_target}.0"],
+        "exploratory": True,
+    }
 for _name, _factor in (("G05", 0.5), ("G20", 2.0)):
     SETUPS[_name] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"], "exploratory": True}
-SETUPS["SV"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True,
-                "supervisor_overrides": ["VARY_SURVIVORS=1"]}
-SETUPS["SO"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True, "start_offsets": True,
-                "supervisor_overrides": ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"]}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"],
+        "exploratory": True,
+    }
+SETUPS["SV"] = {
+    "solo": False,
+    "overrides": T3_OVERRIDES,
+    "exploratory": True,
+    "supervisor_overrides": ["VARY_SURVIVORS=1"],
+}
+SETUPS["SO"] = {
+    "solo": False,
+    "overrides": T3_OVERRIDES,
+    "exploratory": True,
+    "start_offsets": True,
+    "supervisor_overrides": ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"],
+}
 for _level, _noise in NOISE_LEVELS.items():
     SETUPS[f"N{_level}"] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
-        "exploratory": True, "noise_level": _level}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
+        "exploratory": True,
+        "noise_level": _level,
+    }
 # Realistic repeats of T1-T8: noise level 1 plus the SO start offsets. Without them
 # the seeds change almost nothing (T3 spread < 0.1 s), so "5 runs" would really be
 # one run repeated; with them every seed is a genuinely different run.
 NOISY_OVERRIDES = [f"{k}={v}" for k, v in NOISE_LEVELS[1].items()]
 START_OFFSET_OVERRIDES = SETUPS["SO"]["supervisor_overrides"]
 for _name in ("T1", "T2", "T3", "T4", "T6", "T7", "T8"):
-    SETUPS[f"{_name}R"] = {**SETUPS[_name], "overrides": [*SETUPS[_name]["overrides"], *NOISY_OVERRIDES],
-                           "supervisor_overrides": START_OFFSET_OVERRIDES, "noise_level": 1, "realistic": True,
-                           "start_offsets": True}
+    SETUPS[f"{_name}R"] = {
+        **SETUPS[_name],
+        "overrides": [*SETUPS[_name]["overrides"], *NOISY_OVERRIDES],
+        "supervisor_overrides": START_OFFSET_OVERRIDES,
+        "noise_level": 1,
+        "realistic": True,
+        "start_offsets": True,
+    }
 T3R_OVERRIDES = SETUPS["T3R"]["overrides"]
 
 
 def _variant_of_t3r(extra: list[str]) -> dict:
     """Return an exploratory setup that is T3R plus the given scout overrides."""
-    return {"solo": False, "overrides": [*T3R_OVERRIDES, *extra], "supervisor_overrides": START_OFFSET_OVERRIDES,
-            "noise_level": 1, "exploratory": True, "start_offsets": True}
+    return {
+        "solo": False,
+        "overrides": [*T3R_OVERRIDES, *extra],
+        "supervisor_overrides": START_OFFSET_OVERRIDES,
+        "noise_level": 1,
+        "exploratory": True,
+        "start_offsets": True,
+    }
 
 
 # Gain sweeps on T3R, one gain at a time (the other stays at x1; x1 is T3R itself).
@@ -144,7 +196,8 @@ for _prefix, _factors in GAIN_FACTORS.items():
     for _factor in _factors:
         _name = GAIN_SETTINGS[_prefix]
         SETUPS[f"{_prefix}{round(_factor * 100):03d}"] = _variant_of_t3r(
-            [f"{_name}={getattr(scout_config, _name) * _factor:.6f}"])
+            [f"{_name}={getattr(scout_config, _name) * _factor:.6f}"]
+        )
 # Radio message loss on T3R: each received message is dropped with this probability
 # (L25 = 25 %). 0 % is T3R itself.
 for _percent in (25, 50, 90):
@@ -203,8 +256,12 @@ def start_virtual_display() -> subprocess.Popen | None:
         return None
     read_fd, write_fd = os.pipe()
     # -displayfd: Xvfb picks a free display number and writes it to the pipe.
-    process = subprocess.Popen([xvfb, "-displayfd", str(write_fd), "-screen", "0", VIRTUAL_SCREEN, "-nolisten", "tcp"],
-                               pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen(
+        [xvfb, "-displayfd", str(write_fd), "-screen", "0", VIRTUAL_SCREEN, "-nolisten", "tcp"],
+        pass_fds=(write_fd,),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     os.close(write_fd)
     with os.fdopen(read_fd) as pipe:
         number = pipe.readline().strip()
@@ -223,8 +280,11 @@ def start_virtual_display() -> subprocess.Popen | None:
 SIM_SECONDS = 299.0
 POLL_INTERVAL_S = 1.0  # how often the logs are checked while Webots runs
 SUPERVISOR_LINE = 'controller "supervisor_logger"'
-# Columns of the scout step log (SPEC §8): 5 = t, 7 = state, 13 = survivors_found.
-TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 12
+WEBOTS_FLAGS = ("--batch", "--mode=fast", "--no-rendering", "--minimize", "--stdout", "--stderr")
+FIRST_PORT = 2000  # each parallel Webots needs its own port
+ROBOT_LINE = 'controller "scout"\n'
+# Columns of the scout step log (logger.LOG_COLUMNS), counted from 0.
+TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 10
 
 
 def run_id_for(layout: str, setup: str, seed: int) -> str:
@@ -292,20 +352,42 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
         overrides.append(f"ROBOT_2_START_DELAY_S={start_delay_s(setup, seed)}")
     if robot2_fail_s(setup) > 0:
         overrides.append(f"ROBOT_2_FAIL_AT_S={robot2_fail_s(setup)}")
-    # The motion test runner already knows how to set the robots' controller and
-    # arguments, the seed, and how to take robot 2 out.
-    path = run_motion_tests.build_world(layout, "scout", overrides, seed, run_id, project, spec["solo"])
-    text = path.read_text(encoding="utf-8")
+    text = (ROOT / "worlds" / f"{layout}.wbt").read_text(encoding="utf-8")
+    if spec["solo"]:
+        head, found, tail = text.partition("DEF ROBOT_2 E-puck {")
+        if not found:
+            raise ValueError(f"{layout} has no robot 2")
+        text = head + tail.split("\n}\n", 1)[1]  # the robot node ends with a "}" line
+
+    if ROBOT_LINE not in text:
+        raise ValueError(f"{layout} has no scout robot")
+    args = "".join(f'    "{a}"\n' for a in overrides)
+    text = text.replace(ROBOT_LINE, f"{ROBOT_LINE}  controllerArgs [\n{args}  ]\n")
+    text = text.replace("WorldInfo {\n  basicTimeStep", f"WorldInfo {{\n  randomSeed {seed}\n  basicTimeStep", 1)
+    path = project / "worlds" / f"{run_id}.wbt"
     if SUPERVISOR_LINE not in text:
         raise ValueError(f"{layout} has no supervisor_logger")
-    # The supervisor takes the run id from its first controller argument. Nobody watches
-    # a headless run, so its demo visuals are switched off unless asked for.
+    # Nobody watches a headless run, so its demo visuals are switched off unless asked for.
     # The seed picks the supervisor's scenario variation (SV, SO); unused otherwise.
-    supervisor_args = [run_id, f"VISUALS={int(visuals)}", f"SEED={seed}", *spec.get("supervisor_overrides", [])]
+    supervisor_args = [
+        f"RUN_ID={run_id}",
+        f"VISUALS={int(visuals)}",
+        f"SEED={seed}",
+        *spec.get("supervisor_overrides", []),
+    ]
     args = "\n    ".join(f'"{a}"' for a in supervisor_args)
     text = text.replace(SUPERVISOR_LINE, f"{SUPERVISOR_LINE}\n  controllerArgs [\n    {args}\n  ]", 1)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def last_logged_time(log: Path) -> float:
+    """Simulated time of the last row of a supervisor log (0.0 if it has none yet)."""
+    row = last_row(log)
+    try:
+        return float(row[1])
+    except (IndexError, ValueError):
+        return 0.0
 
 
 def last_row(scout_log: Path) -> list[str]:
@@ -390,13 +472,16 @@ def one_run(job: dict) -> dict:
         raise SystemExit("webots is not on the PATH (see README, section 1)")
     started = time.monotonic()
     process = subprocess.Popen(
-        [webots, *run_motion_tests.WEBOTS_FLAGS, f"--port={job['port']}", str(world_path)],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+        [webots, *WEBOTS_FLAGS, f"--port={job['port']}", str(world_path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
     )
     while process.poll() is None:
         all_done = all(last_state(log) == "DONE" for log in finisher_logs)
         timed_out = time.monotonic() - started > job["wall_seconds"]
-        if all_done or run_motion_tests.last_logged_time(true_log) >= SIM_SECONDS or timed_out:
+        if all_done or last_logged_time(true_log) >= SIM_SECONDS or timed_out:
             if all_done:
                 time.sleep(POLL_INTERVAL_S)  # let the supervisor log a little past the finish
             os.killpg(process.pid, signal.SIGKILL)  # kills the launcher and the real Webots process
@@ -404,8 +489,8 @@ def one_run(job: dict) -> dict:
         time.sleep(POLL_INTERVAL_S)
     output, _ = process.communicate()
     lines = [ln for ln in output.splitlines() if "Fontconfig" not in ln]
-    gen_maze = run_motion_tests.motion_runs.gen_maze
-    n_survivors = len(gen_maze.cells_with(run_motion_tests.motion_runs.load_maze_layout(job["layout"]), gen_maze.SURVIVOR_CHAR))
+    layout = gen_maze.parse_layout((ROOT / "worlds" / "layouts" / f"{job['layout']}.txt").read_text(encoding="utf-8"))
+    n_survivors = len(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
     result = verdict([read_rows(log) for log in finisher_logs], n_survivors)
     return {**job, "run_id": run_id, "wall_s": time.monotonic() - started, "verdict": result, "lines": lines}
 
@@ -424,17 +509,28 @@ def main(argv: list[str]) -> int:
     """
     parser = argparse.ArgumentParser(description="Run the scout experiments headless in Webots.")
     parser.add_argument("--layouts", nargs="+", default=list(LAYOUTS), choices=LAYOUTS)
-    parser.add_argument("--setups", nargs="+",
-                        default=[s for s in SETUPS if kind(s) == "verification" and not SETUPS[s].get("realistic")],
-                        choices=list(SETUPS), help="default: the verification setups T1-T8")
+    parser.add_argument(
+        "--setups",
+        nargs="+",
+        default=[s for s in SETUPS if kind(s) == "verification" and not SETUPS[s].get("realistic")],
+        choices=list(SETUPS),
+        help="default: the verification setups T1-T8",
+    )
     parser.add_argument("--seeds", type=int, default=5, help="runs per setup and layout (seeds 1..N)")
     parser.add_argument("--first-seed", type=int, default=1, help="first seed (to add runs later)")
-    parser.add_argument("--workers", type=int, default=0,
-                        help="Webots instances in parallel (default: CPU cores - 1, limited by free memory; "
-                             f"at most {DESKTOP_MAX_WORKERS} on the desktop's display)")
-    parser.add_argument("--xvfb", action="store_true",
-                        help="run on a private Xvfb display: never touches the desktop, any number of "
-                             "workers, but about 2.5 times slower")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=0,
+        help="Webots instances in parallel (default: CPU cores - 1, limited by free memory; "
+        f"at most {DESKTOP_MAX_WORKERS} on the desktop's display)",
+    )
+    parser.add_argument(
+        "--xvfb",
+        action="store_true",
+        help="run on a private Xvfb display: never touches the desktop, any number of "
+        "workers, but about 2.5 times slower",
+    )
     parser.add_argument("--wall-seconds", type=float, default=240.0, help="safety limit in real seconds per run")
     parser.add_argument("--verbose", action="store_true", help="print every run's controller output")
     parser.add_argument("--visuals", action="store_true", help="keep the supervisor's demo visuals on")
@@ -468,14 +564,20 @@ def run_jobs(args: argparse.Namespace, workers: int) -> int:
         (project / "worlds").mkdir()
         (project / "controllers").symlink_to(ROOT / "controllers")
         jobs = [
-            {"layout": layout, "setup": setup, "seed": seed, "project": project, "wall_seconds": args.wall_seconds,
-             "visuals": args.visuals}
+            {
+                "layout": layout,
+                "setup": setup,
+                "seed": seed,
+                "project": project,
+                "wall_seconds": args.wall_seconds,
+                "visuals": args.visuals,
+            }
             for layout in args.layouts
             for setup in args.setups
             for seed in range(args.first_seed, args.first_seed + args.seeds)
         ]
         for i, job in enumerate(jobs):
-            job["port"] = run_motion_tests.FIRST_PORT + i  # each parallel Webots needs its own port
+            job["port"] = FIRST_PORT + i  # each parallel Webots needs its own port
         failed = 0
         with ThreadPoolExecutor(max_workers=workers) as pool:
             for run in pool.map(one_run, jobs):

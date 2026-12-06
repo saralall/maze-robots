@@ -62,8 +62,14 @@ LAYOUTS = ("maze_a", "maze_b", "maze_c")
 # different start delays, so one bar with an error bar would mix a setting we chose
 # with run-to-run spread. staggered_start.png shows T7 against the delay instead.
 SETUPS = ("T1", "T2", "T3", "T4", "T6", "T8")
-SETUP_LABELS = {"T1": "T1 one robot", "T2": "T2 two, no radio", "T3": "T3 two, radio", "T4": "T4 radio, bang-bang",
-                "T6": "T6 partner failed", "T8": "T8 partner fails at 40 s"}
+SETUP_LABELS = {
+    "T1": "T1 one robot",
+    "T2": "T2 two, no radio",
+    "T3": "T3 two, radio",
+    "T4": "T4 radio, bang-bang",
+    "T6": "T6 partner failed",
+    "T8": "T8 partner fails at 40 s",
+}
 # Fixed categorical order of a validated colour-blind-safe palette (blue, orange, aqua,
 # yellow, magenta).
 COLOURS = {"T1": "#2a78d6", "T2": "#eb6834", "T3": "#1baf7a", "T4": "#eda100", "T6": "#e87ba4", "T8": "#7a7a7a"}
@@ -82,8 +88,16 @@ def style(ax: Axes, title: str, ylabel: str) -> None:
     ax.tick_params(colors=MUTED)
 
 
-def grouped_bars(rows: list[dict[str, str]], metric: str, title: str, ylabel: str, filename: str,
-                 limit: float | None = None, setups: tuple[str, ...] = SETUPS, values_on_bars: bool = False) -> None:
+def grouped_bars(
+    rows: list[dict[str, str]],
+    metric: str,
+    title: str,
+    ylabel: str,
+    filename: str,
+    limit: float | None = None,
+    setups: tuple[str, ...] = SETUPS,
+    values_on_bars: bool = False,
+) -> None:
     """Draw one grouped bar chart: layouts on the x axis, one bar per setup.
 
     Args:
@@ -119,9 +133,18 @@ def grouped_bars(rows: list[dict[str, str]], metric: str, title: str, ylabel: st
                 # A mean of the finished runs only, so say how many finished.
                 note = "" if n_ok == n_all else f"{n_ok}/{n_all} ok\n"
                 value = f"{mean:.0f}" if mean >= 100 else f"{mean:.1f}"  # metres need a decimal
-                ax.annotate(f"{note}{value}", (x, mean), xytext=(0, 2), textcoords="offset points", ha="center",
-                            va="bottom", fontsize=5.5, color=TEXT, zorder=3,  # above the time-limit line
-                            bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.3})
+                ax.annotate(
+                    f"{note}{value}",
+                    (x, mean),
+                    xytext=(0, 2),
+                    textcoords="offset points",
+                    ha="center",
+                    va="bottom",
+                    fontsize=5.5,
+                    color=TEXT,
+                    zorder=3,  # above the time-limit line
+                    bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.3},
+                )
     if limit is not None:
         if values_on_bars:
             ax.set_ylim(top=limit * 1.15)  # the printed values above bars near the limit need room
@@ -149,8 +172,10 @@ def wall_gap_chart(rows: list[dict[str, str]], pair: tuple[str, str] = ("T3R", "
             (T3R, T4R: noise level 1 + start offsets).
     """
     fig, axes = plt.subplots(1, 2, figsize=(8, 3.4), dpi=150)
-    for ax, metric, title in ((axes[0], "gap_mean_cm", "Mean right-wall gap"),
-                              (axes[1], "gap_std_cm", "Gap variation (std)")):
+    for ax, metric, title in (
+        (axes[0], "gap_mean_cm", "Mean right-wall gap"),
+        (axes[1], "gap_std_cm", "Gap variation (std)"),
+    ):
         for i, setup in enumerate(pair):
             xs, means = [], []
             for j, layout in enumerate(LAYOUTS):
@@ -181,11 +206,20 @@ def staggered_start_chart(rows: list[dict[str, str]], base: str = "T3R", stagger
     for layout in LAYOUTS:
         runs = [r for r in rows if r["layout"] == layout and r["time_s"]]
         zero = [float(r["time_s"]) for r in runs if r["setup"] == base]
-        points = sorted([(float(r["robot2_delay_s"]), float(r["time_s"])) for r in runs if r["setup"] == staggered]
-                        + ([(0.0, statistics.fmean(zero))] if zero else []))
+        points = sorted(
+            [(float(r["robot2_delay_s"]), float(r["time_s"])) for r in runs if r["setup"] == staggered]
+            + ([(0.0, statistics.fmean(zero))] if zero else [])
+        )
         if points:
-            ax.plot([d for d, _ in points], [t for _, t in points], "o-", color=LAYOUT_COLOURS[layout],
-                    linewidth=1.5, markersize=5, label=layout)
+            ax.plot(
+                [d for d, _ in points],
+                [t for _, t in points],
+                "o-",
+                color=LAYOUT_COLOURS[layout],
+                linewidth=1.5,
+                markersize=5,
+                label=layout,
+            )
     style(ax, f"Mission time when robot 2 starts late ({base} = 0 s, {staggered})", "mission time (s)")
     ax.set_xlabel("robot 2 start delay (s)", color=MUTED)
     ax.legend(frameon=False, fontsize=8)
@@ -200,11 +234,16 @@ def pose_error_chart() -> None:
     for layout in LAYOUTS:
         run_id = f"{layout}-T1-01"
         scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
-        true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+        true = experiments.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
         errors = experiments.pose_errors(scout, true)
         if errors:
-            ax.plot([t for t, _ in errors], [e * 100 for _, e in errors], color=LAYOUT_COLOURS[layout],
-                    linewidth=1.5, label=layout)
+            ax.plot(
+                [t for t, _ in errors],
+                [e * 100 for _, e in errors],
+                color=LAYOUT_COLOURS[layout],
+                linewidth=1.5,
+                label=layout,
+            )
     style(ax, "Odometry error over a full round trip (T1, robot 1)", "position error (cm)")
     ax.set_xlabel("time (s)", color=MUTED)
     ax.legend(frameon=False, fontsize=8)
@@ -230,18 +269,26 @@ def mark_north_and_entrances(ax: Axes, layout) -> None:
     # North arrow in the top-right corner, just outside the maze.
     x_m = layout.n_cols * layout.cell_size_m / 2 + 0.08
     y_m = layout.n_rows * layout.cell_size_m / 2
-    ax.annotate("N", xy=(x_m, y_m), xytext=(x_m, y_m - 0.25), ha="center", va="top", fontsize=9, color=TEXT,
-                arrowprops={"arrowstyle": "->", "color": TEXT})
+    ax.annotate(
+        "N",
+        xy=(x_m, y_m),
+        xytext=(x_m, y_m - 0.25),
+        ha="center",
+        va="top",
+        fontsize=9,
+        color=TEXT,
+        arrowprops={"arrowstyle": "->", "color": TEXT},
+    )
 
 
 def trajectory_chart(layout_name: str) -> None:
     """Estimated (odometry) vs true path of robot 1 in the first T1 run, over the maze walls."""
     run_id = f"{layout_name}-T1-01"
     scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
-    true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+    true = experiments.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
     if not scout or not true:
         return
-    layout = experiments.motion_runs.load_maze_layout(layout_name)
+    layout = experiments.load_maze_layout(layout_name)
     gm = experiments.gen_maze
     half = layout.cell_size_m / 2
     fig, ax = plt.subplots(figsize=(6, 6 * layout.n_rows / layout.n_cols), dpi=150)
@@ -257,23 +304,39 @@ def trajectory_chart(layout_name: str) -> None:
         ax.plot(sx, sy, "o", color="#d62728", markersize=6)
     mark_north_and_entrances(ax, layout)
     ax.plot([p[1] for p in true], [p[2] for p in true], color=COLOURS["T1"], linewidth=1.5, label="true path")
-    ax.plot([float(r["est_x"]) for r in scout], [float(r["est_y"]) for r in scout], color=COLOURS["T2"],
-            linewidth=1.0, linestyle="--", label="odometry estimate")
+    ax.plot(
+        [float(r["est_x"]) for r in scout],
+        [float(r["est_y"]) for r in scout],
+        color=COLOURS["T2"],
+        linewidth=1.0,
+        linestyle="--",
+        label="odometry estimate",
+    )
     ax.set_aspect("equal")
     ax.set_xticks([])
     ax.set_yticks([])
     for side in ax.spines.values():
         side.set_visible(False)
-    ax.set_title(f"{layout_name}: robot 1 round trip (T1); red = survivors, dark = hazards",
-                 color=TEXT, fontsize=10, loc="left")
+    ax.set_title(
+        f"{layout_name}: robot 1 round trip (T1); red = survivors, dark = hazards", color=TEXT, fontsize=10, loc="left"
+    )
     ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(0, -0.01), ncol=2)
     fig.tight_layout()
     fig.savefig(CHARTS_DIR / f"trajectory_{layout_name}.png")
     plt.close(fig)
 
 
-def sweep_chart(rows: list[dict[str, str]], prefix: str, x_column: str, metric: str,
-                title: str, xlabel: str, ylabel: str, filename: str, fail_y: float | None = None) -> None:
+def sweep_chart(
+    rows: list[dict[str, str]],
+    prefix: str,
+    x_column: str,
+    metric: str,
+    title: str,
+    xlabel: str,
+    ylabel: str,
+    filename: str,
+    fail_y: float | None = None,
+) -> None:
     """Line chart of one metric against one varied setting, one line per layout.
 
     T3 is the reference point of every sweep (its setting is the default), so it is
@@ -305,13 +368,21 @@ def sweep_chart(rows: list[dict[str, str]], prefix: str, x_column: str, metric: 
                     values.append(float(value))
         measured = sorted(x for x, v in points.items() if v)
         if len(measured) > 1:
-            ax.plot(measured, [statistics.fmean(points[x]) for x in measured], "o-", color=LAYOUT_COLOURS[layout],
-                    linewidth=1.5, markersize=4, label=layout)
+            ax.plot(
+                measured,
+                [statistics.fmean(points[x]) for x in measured],
+                "o-",
+                color=LAYOUT_COLOURS[layout],
+                linewidth=1.5,
+                markersize=4,
+                label=layout,
+            )
         failed |= {x for x, v in points.items() if not v}
     if fail_y is not None and failed:
         # One grey mark per setting: the layouts' marks would lie on top of each other.
-        ax.plot(sorted(failed), [fail_y] * len(failed), "x", color=MUTED, markersize=8,
-                label="no run finished (any maze)")
+        ax.plot(
+            sorted(failed), [fail_y] * len(failed), "x", color=MUTED, markersize=8, label="no run finished (any maze)"
+        )
     style(ax, title, ylabel)
     ax.set_xlabel(xlabel, color=MUTED)
     ax.legend(frameon=False, fontsize=8)
@@ -335,7 +406,7 @@ def odometry_charts(layout: str = "maze_c") -> None:
     for level, setup in enumerate(("T3", "N1", "N2", "N3", "N4")):
         run_id = f"{layout}-{setup}-01"
         scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
-        true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+        true = experiments.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
         if not scout or not true:
             continue
         start = true[0][1:3]
@@ -348,8 +419,14 @@ def odometry_charts(layout: str = "maze_c") -> None:
         }
         colour = plt.get_cmap("viridis")(level / 4)
         for key, (_, ax) in figures.items():
-            ax.plot(x_values[key], [e * 100 for _, e in errors], ".", color=colour, markersize=1.5,
-                    label="no extra noise" if level == 0 else f"noise level {level}")
+            ax.plot(
+                x_values[key],
+                [e * 100 for _, e in errors],
+                ".",
+                color=colour,
+                markersize=1.5,
+                label="no extra noise" if level == 0 else f"noise level {level}",
+            )
     labels = {"displacement": "distance from the start (m)", "driven": "distance driven (m)"}
     for key, (fig, ax) in figures.items():
         style(ax, f"Odometry error vs {labels[key].split(' (')[0]} ({layout}, robot 1)", "position error (cm)")
@@ -398,20 +475,32 @@ def gain_sweep_chart(rows: list[dict[str, str]], layouts: tuple[str, ...] = ("ma
                 ok = sum(r["success"] == "True" for r in runs)
                 colour = LAYOUT_COLOURS[layout]
                 marker = "o" if ok == len(runs) else "x"
-                ax.errorbar(k + dx, mean, yerr=std, fmt=marker, color=colour, ecolor=TEXT, elinewidth=1, capsize=2,
-                            markersize=4 if marker == "o" else 6, markeredgewidth=1.5,
-                            label=layout if k == len(factors) - 1 else None)
-                ax.text(k + dx, mean + std, f"{ok}/{len(runs)}", ha="center", va="bottom", fontsize=5.5,
-                        color=colour)
+                ax.errorbar(
+                    k + dx,
+                    mean,
+                    yerr=std,
+                    fmt=marker,
+                    color=colour,
+                    ecolor=TEXT,
+                    elinewidth=1,
+                    capsize=2,
+                    markersize=4 if marker == "o" else 6,
+                    markeredgewidth=1.5,
+                    label=layout if k == len(factors) - 1 else None,
+                )
+                ax.text(k + dx, mean + std, f"{ok}/{len(runs)}", ha="center", va="bottom", fontsize=5.5, color=colour)
         ax.set_xticks(range(len(factors)), [factor_label(f) for f in factors])
         ax.set_xlabel("gain factor (1× = default)", color=MUTED)
         style(ax, titles[prefix], "gap std (cm)")
         ax.set_ylim(bottom=0)
         ax.margins(y=0.15)  # room for the labels above the highest point
     axes[0].legend(frameon=False, fontsize=8, loc="upper center")
-    fig.suptitle("Wall-gap spread vs controller gains (noise 1 + start offsets; 2-3 seeds per point, "
-                 "5 at the damping boundary and at 1×)\nlabel = runs succeeded; x = a run failed",
-                 fontsize=8, color=MUTED)
+    fig.suptitle(
+        "Wall-gap spread vs controller gains (noise 1 + start offsets; 2-3 seeds per point, "
+        "5 at the damping boundary and at 1×)\nlabel = runs succeeded; x = a run failed",
+        fontsize=8,
+        color=MUTED,
+    )
     fig.tight_layout()
     fig.savefig(CHARTS_DIR / "gain_sweep.png", bbox_inches="tight")
     plt.close(fig)
@@ -473,15 +562,25 @@ def radio_loss_chart(rows: list[dict[str, str]]) -> None:
                 times_x.append(x)
                 means.append(statistics.fmean(times))
                 stds.append(statistics.stdev(times) if len(times) > 1 else 0.0)
-                axes[0].text(x, means[-1] + stds[-1] + 2, f"{ok}/{len(runs)}", ha="center", va="bottom",
-                             fontsize=6, color=TEXT)
+                axes[0].text(
+                    x, means[-1] + stds[-1] + 2, f"{ok}/{len(runs)}", ha="center", va="bottom", fontsize=6, color=TEXT
+                )
             n_runs += len(runs)
-            n_timeouts += sum(bool(r["wait_partner_s"]) and float(r["wait_partner_s"])
-                              >= scout_config.WAIT_PARTNER_TIMEOUT_S - 0.1 for r in runs)
+            n_timeouts += sum(
+                bool(r["wait_partner_s"]) and float(r["wait_partner_s"]) >= scout_config.WAIT_PARTNER_TIMEOUT_S - 0.1
+                for r in runs
+            )
             known = [survivors_known_by_both(r["run_id"], int(r["n_survivors"])) for r in runs]
             shares.append((x, 100 * statistics.fmean(known)))
-        axes[0].bar(times_x, means, width * 0.92, yerr=stds, color=LAYOUT_COLOURS[layout], label=layout,
-                    error_kw={"ecolor": TEXT, "elinewidth": 1, "capsize": 2.5})
+        axes[0].bar(
+            times_x,
+            means,
+            width * 0.92,
+            yerr=stds,
+            color=LAYOUT_COLOURS[layout],
+            label=layout,
+            error_kw={"ecolor": TEXT, "elinewidth": 1, "capsize": 2.5},
+        )
         axes[1].bar([x for x, _ in shares], [v for _, v in shares], width * 0.92, color=LAYOUT_COLOURS[layout])
         for x, v in shares:
             axes[1].text(x, v + 1, f"{v:.0f}", ha="center", va="bottom", fontsize=6, color=TEXT)
@@ -491,8 +590,11 @@ def radio_loss_chart(rows: list[dict[str, str]]) -> None:
     style(axes[0], "Mission time (label = runs succeeded)", "seconds")
     style(axes[1], "Survivors known by both robots", "% of survivors")
     axes[1].set_ylim(0, 110)
-    fig.suptitle(f"Radio message loss (T3R + L*, seeds 1-3); wait timeout fired in {n_timeouts} of {n_runs} runs",
-                 fontsize=9, color=MUTED)
+    fig.suptitle(
+        f"Radio message loss (T3R + L*, seeds 1-3); wait timeout fired in {n_timeouts} of {n_runs} runs",
+        fontsize=9,
+        color=MUTED,
+    )
     axes[0].legend(frameon=False, fontsize=8, ncol=3, loc="upper left", bbox_to_anchor=(0, -0.2))
     fig.tight_layout()
     fig.savefig(CHARTS_DIR / "radio_loss.png", bbox_inches="tight")
@@ -508,42 +610,133 @@ def main() -> int:
     with summary.open(newline="", encoding="utf-8") as file:
         rows = list(csv.DictReader(file))
     CHARTS_DIR.mkdir(exist_ok=True)
-    grouped_bars(rows, "time_s", "Mission time, noise-free reference (T1-T8)", "seconds", "mission_time.png",
-                 limit=experiments.TIME_LIMIT_S)
+    grouped_bars(
+        rows,
+        "time_s",
+        "Mission time, noise-free reference (T1-T8)",
+        "seconds",
+        "mission_time.png",
+        limit=experiments.TIME_LIMIT_S,
+    )
     # The main dataset of the report: T1R-T8R (noise level 1 + start offsets). mission_time.png
     # above stays on the noise-free T1-T8 as the reference.
     realistic = tuple(f"{s}R" for s in SETUPS)
-    grouped_bars(rows, "time_all_survivors_s", "Time until every survivor is reported (T1R-T8R)", "seconds",
-                 "time_all_survivors.png", setups=realistic, values_on_bars=True)
-    grouped_bars(rows, "time_full_coverage_s", "Time until every corridor cell is visited (T1R-T8R)", "seconds",
-                 "time_full_coverage.png", setups=realistic, values_on_bars=True)
-    grouped_bars(rows, "distance_total_m", "Total distance driven by all robots (T1R-T8R)", "metres", "distance.png",
-                 setups=realistic, values_on_bars=True)
+    grouped_bars(
+        rows,
+        "time_all_survivors_s",
+        "Time until every survivor is reported (T1R-T8R)",
+        "seconds",
+        "time_all_survivors.png",
+        setups=realistic,
+        values_on_bars=True,
+    )
+    grouped_bars(
+        rows,
+        "time_full_coverage_s",
+        "Time until every corridor cell is visited (T1R-T8R)",
+        "seconds",
+        "time_full_coverage.png",
+        setups=realistic,
+        values_on_bars=True,
+    )
+    grouped_bars(
+        rows,
+        "distance_total_m",
+        "Total distance driven by all robots (T1R-T8R)",
+        "metres",
+        "distance.png",
+        setups=realistic,
+        values_on_bars=True,
+    )
     wall_gap_chart(rows)
     staggered_start_chart(rows)
     pose_error_chart()
     for layout in LAYOUTS:
         trajectory_chart(layout)
-    sweep_chart(rows, "V", "cruise_speed_m_s", "time_s", "Mission time vs cruise speed (T3 + V*)",
-                "cruise speed (m/s)", "seconds (finished runs)", "speed_time.png", fail_y=experiments.TIME_LIMIT_S)
-    sweep_chart(rows, "V", "cruise_speed_m_s", "gap_std_cm", "Spread of the wall gap vs cruise speed",
-                "cruise speed (m/s)", "gap std (cm)", "speed_gap_std.png")
-    sweep_chart(rows, "V", "cruise_speed_m_s", "min_clearance_cm", "Closest approach to a wall vs cruise speed",
-                "cruise speed (m/s)", "min clearance (cm)", "speed_clearance.png")
-    sweep_chart(rows, "W", "right_target_ir", "gap_mean_cm", "Mean wall gap vs setpoint (T3 + W*)",
-                "right IR setpoint (raw reading)", "gap mean (cm)", "setpoint_gap.png")
-    sweep_chart(rows, "G", "p_gain", "gap_std_cm", "Spread of the wall gap vs P gain (T3 + G*)",
-                "P gain (m/s per IR count)", "gap std (cm)", "gain_gap_std.png")
-    sweep_chart(rows, "N", "noise_level", "success", "Success rate vs extra sensor noise (T3 = level 0)",
-                "noise level", "success rate", "noise_success.png")
-    sweep_chart(rows, "N", "noise_level", "final_pose_error_m", "Odometry error at the finish vs sensor noise",
-                "noise level", "final position error (m)", "noise_final_error.png")
+    sweep_chart(
+        rows,
+        "V",
+        "cruise_speed_m_s",
+        "time_s",
+        "Mission time vs cruise speed (T3 + V*)",
+        "cruise speed (m/s)",
+        "seconds (finished runs)",
+        "speed_time.png",
+        fail_y=experiments.TIME_LIMIT_S,
+    )
+    sweep_chart(
+        rows,
+        "V",
+        "cruise_speed_m_s",
+        "gap_std_cm",
+        "Spread of the wall gap vs cruise speed",
+        "cruise speed (m/s)",
+        "gap std (cm)",
+        "speed_gap_std.png",
+    )
+    sweep_chart(
+        rows,
+        "V",
+        "cruise_speed_m_s",
+        "min_clearance_cm",
+        "Closest approach to a wall vs cruise speed",
+        "cruise speed (m/s)",
+        "min clearance (cm)",
+        "speed_clearance.png",
+    )
+    sweep_chart(
+        rows,
+        "W",
+        "right_target_ir",
+        "gap_mean_cm",
+        "Mean wall gap vs setpoint (T3 + W*)",
+        "right IR setpoint (raw reading)",
+        "gap mean (cm)",
+        "setpoint_gap.png",
+    )
+    sweep_chart(
+        rows,
+        "G",
+        "p_gain",
+        "gap_std_cm",
+        "Spread of the wall gap vs P gain (T3 + G*)",
+        "P gain (m/s per IR count)",
+        "gap std (cm)",
+        "gain_gap_std.png",
+    )
+    sweep_chart(
+        rows,
+        "N",
+        "noise_level",
+        "success",
+        "Success rate vs extra sensor noise (T3 = level 0)",
+        "noise level",
+        "success rate",
+        "noise_success.png",
+    )
+    sweep_chart(
+        rows,
+        "N",
+        "noise_level",
+        "final_pose_error_m",
+        "Odometry error at the finish vs sensor noise",
+        "noise level",
+        "final position error (m)",
+        "noise_final_error.png",
+    )
     odometry_charts()
     # Extended experiments on the realistic setups (noise level 1 + start offsets).
     # T7R is left out for the same reason as T7 (each seed is another start delay).
-    grouped_bars(rows, "time_s", "Mission time (T1R-T8R: noise level 1 + start offsets, mean of 5 seeds; no T7R)",
-                 "seconds", "mission_time_realistic.png", limit=experiments.TIME_LIMIT_S,
-                 setups=tuple(f"{s}R" for s in SETUPS), values_on_bars=True)
+    grouped_bars(
+        rows,
+        "time_s",
+        "Mission time (T1R-T8R: noise level 1 + start offsets, mean of 5 seeds; no T7R)",
+        "seconds",
+        "mission_time_realistic.png",
+        limit=experiments.TIME_LIMIT_S,
+        setups=tuple(f"{s}R" for s in SETUPS),
+        values_on_bars=True,
+    )
     gain_sweep_chart(rows)
     radio_loss_chart(rows)
     print(f"charts written to {CHARTS_DIR.relative_to(ROOT)}/")

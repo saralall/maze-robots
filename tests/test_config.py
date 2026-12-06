@@ -1,13 +1,7 @@
-"""Checks that the scout's known start poses match the maze worlds.
-
-Pure Python (no Webots). The start poses in controllers/scout/config.py are
-copied from the world layouts; if a layout changes and the config does not,
-odometry would start from the wrong place. These tests recompute every start
-pose (position and heading) from worlds/layouts/*.txt with the same functions the
-world generator uses.
-"""
+"""Tests for controllers/scout/config.py: start poses match the layouts, and the overrides."""
 
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -38,3 +32,24 @@ def test_start_poses_match_layout(path: Path) -> None:
     for robot_id, (row, col, direction) in zip(config.ROBOT_IDS, start_cells, strict=False):
         x_m, y_m = gen_maze.cell_center_m(layout, row, col)
         assert poses[robot_id] == pytest.approx((x_m, y_m, gen_maze.heading_rad(direction)))
+
+
+def test_overrides_replace_config_values_and_reject_typos() -> None:
+    """NAME=VALUE arguments change a setting with its own type; other arguments are skipped; typos fail."""
+    cfg = types.ModuleType("config")
+    cfg.MODE = "p"  # pyright: ignore[reportAttributeAccessIssue]
+    cfg.CRUISE_SPEED_M_S = 0.08  # pyright: ignore[reportAttributeAccessIssue]
+    applied = config.apply_overrides(cfg, ["1", "MODE=bang_bang", "CRUISE_SPEED_M_S=0.09"])
+    assert applied == ["MODE=bang_bang", "CRUISE_SPEED_M_S=0.09"]
+    assert cfg.MODE == "bang_bang" and cfg.CRUISE_SPEED_M_S == pytest.approx(0.09)  # pyright: ignore[reportAttributeAccessIssue]
+    with pytest.raises(AttributeError, match=r"config\.py has no setting 'CRUISE_SPEED'"):
+        config.apply_overrides(cfg, ["CRUISE_SPEED=0.09"])
+
+
+def test_bool_override_reads_text() -> None:
+    """bool("False") would be True, so booleans are read from the text."""
+    cfg = types.ModuleType("cfg")
+    cfg.RADIO_ENABLED = True  # pyright: ignore[reportAttributeAccessIssue]
+    for text, expected in (("False", False), ("0", False), ("true", True), ("1", True)):
+        config.apply_overrides(cfg, [f"RADIO_ENABLED={text}"])
+        assert cfg.RADIO_ENABLED is expected  # pyright: ignore[reportAttributeAccessIssue]
