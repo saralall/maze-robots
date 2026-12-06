@@ -116,6 +116,12 @@ def test_survivor_event() -> None:
     assert helpers.message_event(msg, {}, {}) == "R1 survivor (0.52, -1.10)"
 
 
+def test_hazard_event() -> None:
+    """A hazard report is shown like a survivor report."""
+    msg = {"type": "hazard", "robot": 2, "pos": [-0.3, 0.6]}
+    assert helpers.message_event(msg, {}, {}) == "R2 hazard (-0.30, 0.60)"
+
+
 def test_nearest_survivor() -> None:
     """The closest cylinder within the radius matches; too far or no cylinders gives None."""
     survivors = [(0.0, 0.0), (1.0, 0.0)]

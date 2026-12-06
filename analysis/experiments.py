@@ -8,7 +8,7 @@ logs; analysis/plots.py draws the charts from the summary.
 Inputs per run (run id e.g. "maze_b-T2-03"):
     results/true_<run_id>.csv          supervisor: true pose of each robot every 0.1 s
     results/scout_<run_id>_r<id>.csv   scout: estimated pose, state, counters
-    results/survivors_<run_id>_r<id>.csv  scout: one row per survivor it knows
+    results/reports_<run_id>_r<id>.csv    scout: one row per survivor or hazard place it knows
 
 Metrics (per run):
     success              every robot reached DONE before the time limit, every
@@ -26,6 +26,9 @@ Metrics (per run):
     collisions           times a robot body touched a wall (clearance <= 2 mm) or the
                          other robot; a touch lasting several samples counts once.
     hazard_entries       times a robot's true centre entered a hazard tile.
+    n_hazards / hazards_reported
+                         hazard tiles of the maze / tiles with an own hazard report
+                         (either robot) within SURVIVOR_MATCH_M of the tile centre.
     mean_pose_error_m / max_pose_error_m / final_pose_error_m
                          odometry estimate vs true position (T5).
     gap_mean_cm / gap_std_cm
@@ -70,8 +73,10 @@ import run_experiments  # pyright: ignore[reportMissingImports]  # found via the
 
 RESULTS_DIR = ROOT / "results"
 TIME_LIMIT_S = 300.0
-# A reported survivor position within this of a true survivor counts as that survivor.
-# Survivors are at least two cells (0.6 m) apart; reports were within about 0.05 m.
+# A reported survivor position within this of a true survivor counts as that survivor, and
+# a hazard report within this of a hazard tile's centre as that hazard. Survivors and hazards
+# are at least two cells (0.6 m) apart; survivor reports were within about 0.05 m, hazard
+# reports are made from just before the tile, about 0.2 m from its centre.
 SURVIVOR_MATCH_M = 0.3
 # e-puck body radius, from the PROTO's collision cylinder.
 BODY_RADIUS_M = 0.037
@@ -100,6 +105,8 @@ SUMMARY_COLUMNS = (
     "hazard_entries",
     "mean_pose_error_m",
     "seed",
+    "n_hazards",
+    "hazards_reported",
     "n_robots",
     "n_survivors",
     "time_all_survivors_s",
@@ -320,13 +327,14 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     cuts, mission_end = cut_times({r: done_time(scout_full[r]) for r in robot_ids}, run_experiments.finishers(setup))
     true = {r: [p for p in true_full[r] if p[0] <= cuts[r]] for r in robot_ids}
     scout = {r: scout_full[r][scout_full[r]["t"] <= cuts[r]] for r in robot_ids}
-    survivor_logs = [read_csv(results_dir / f"survivors_{run_id}_r{r}.csv") for r in robot_ids]
-    reports = [
-        tuple(row)
-        for log in survivor_logs
-        if not log.empty
-        for row in log.loc[log["source"] == "own", ["t", "x", "y"]].to_numpy().tolist()
-    ]
+    reports = pd.concat([read_csv(results_dir / f"reports_{run_id}_r{r}.csv") for r in robot_ids])
+    own = reports[reports["source"] == "own"] if not reports.empty else reports
+
+    def own_reports(kind: str) -> list[tuple[float, float, float]]:
+        """(t, x, y) of each report of this kind that a robot made itself."""
+        if own.empty:
+            return []
+        return [tuple(row) for row in own.loc[own["type"] == kind, ["t", "x", "y"]].to_numpy().tolist()]
 
     # Mission time: the last robot to finish. After a breakdown (T8) robot 2 never
     # finishes, so only robot 1 counts.
@@ -343,7 +351,7 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     else:
         survivor_cells = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)
         true_survivors = [gen_maze.survivor_position_m(layout, *c) for c in survivor_cells]
-    found, survivor_errors = match_survivors(reports, true_survivors)
+    found, survivor_errors = match_survivors(own_reports("survivor"), true_survivors)
     all_found = len(found) == len(true_survivors)
 
     # Coverage.
@@ -373,6 +381,11 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     hazard_entries = sum(
         count_episodes([gen_maze.cell_of(layout, x, y) in hazards for _, x, y, _ in true[r]]) for r in robot_ids
     )
+    hazard_reports = own_reports("hazard")
+    hazards_reported = sum(
+        any(math.dist(gen_maze.cell_center_m(layout, *tile), (x, y)) <= SURVIVOR_MATCH_M for _, x, y in hazard_reports)
+        for tile in hazards
+    )
 
     errors = [e for r in robot_ids for _, e in pose_errors(scout[r], true[r])]
     finals = [pose_errors(scout[r].tail(1), true[r]) for r in robot_ids]
@@ -396,6 +409,8 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "hazard_entries": hazard_entries,
         "mean_pose_error_m": rounded(statistics.fmean(errors) if errors else None, 4),
         "seed": int(seed),
+        "n_hazards": len(hazards),
+        "hazards_reported": hazards_reported,
         "n_robots": len(robot_ids),
         "n_survivors": len(true_survivors),
         "time_all_survivors_s": rounded(max(found.values()) if all_found else None, 2),
@@ -454,6 +469,8 @@ def aggregate(summary: pd.DataFrame) -> pd.DataFrame:
             "success_rate": round(group["success"].mean(), 3),
             "collisions": int(group["collisions"].sum()),
             "hazard_entries": int(group["hazard_entries"].sum()),
+            "hazards_reported": int(group["hazards_reported"].sum()),
+            "n_hazards": int(group["n_hazards"].sum()),
         }
         for metric in AGGREGATED_METRICS:
             values = group[metric].dropna().tolist()

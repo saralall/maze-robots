@@ -376,7 +376,7 @@ def one_run(job: dict) -> dict:
     true_log = RESULTS_DIR / f"true_{run_id}.csv"
     scout_logs = [RESULTS_DIR / f"scout_{run_id}_r{r}.csv" for r in robots]
     finisher_logs = [RESULTS_DIR / f"scout_{run_id}_r{r}.csv" for r in finishers(job["setup"])]
-    for old in [true_log, *scout_logs, *(RESULTS_DIR / f"survivors_{run_id}_r{r}.csv" for r in robots)]:
+    for old in [true_log, *scout_logs, *(RESULTS_DIR / f"reports_{run_id}_r{r}.csv" for r in robots)]:
         old.unlink(missing_ok=True)  # one set of logs per run id, so nothing is mixed
     world_path = build_world(job["layout"], job["setup"], job["seed"], job["project"], job["visuals"])
 

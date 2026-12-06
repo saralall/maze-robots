@@ -71,6 +71,8 @@ def test_aggregate_means_and_success_rate() -> None:
         "kind": "verification",
         "collisions": "0",
         "hazard_entries": "0",
+        "hazards_reported": "2",
+        "n_hazards": "2",
         "time_all_survivors_s": "",
         "time_full_coverage_s": "",
         "distance_total_m": "1",
@@ -98,6 +100,8 @@ def test_aggregate_keeps_each_start_delay_apart() -> None:
         "kind": "verification",
         "collisions": "0",
         "hazard_entries": "0",
+        "hazards_reported": "2",
+        "n_hazards": "2",
         "success": "True",
         "time_all_survivors_s": "",
         "time_full_coverage_s": "",
@@ -113,6 +117,30 @@ def test_aggregate_keeps_each_start_delay_apart() -> None:
     rows = [{**base, "robot2_delay_s": "12.0", "time_s": "106"}, {**base, "robot2_delay_s": "6.0", "time_s": "100"}]
     groups = experiments.aggregate(as_read(rows)).to_dict("records")
     assert [(g["robot2_delay_s"], g["time_s_mean"], g["runs"]) for g in groups] == [(6.0, 100.0, 1), (12.0, 106.0, 1)]
+
+
+def test_hazards_reported_counts_tiles_with_an_own_report(tmp_path: Path) -> None:
+    """An own hazard report near a hazard tile counts; a received one and a far one don't."""
+    run_id = "maze_a-T3-01"
+    layout = experiments.load_maze_layout("maze_a")
+    tiles = [experiments.gen_maze.cell_center_m(layout, *c) for c in experiments.gen_maze.cells_with(layout, "H")]
+    (x0, y0), (x1, y1) = tiles
+    (tmp_path / f"true_{run_id}.csv").write_text(
+        f"run_id,t,robot,true_x,true_y,true_heading\n{run_id},0.0,1,0.9,-0.3,0.0\n{run_id},10.0,1,0.9,-0.3,0.0\n"
+    )
+    (tmp_path / f"scout_{run_id}_r1.csv").write_text(
+        f"run_id,t,robot,state,est_x,est_y,est_heading,survivors_found,distance_m\n"
+        f"{run_id},0.0,1,EXPLORE,0.9,-0.3,0.0,0,0.0\n{run_id},10.0,1,DONE,0.9,-0.3,0.0,0,0.0\n"
+    )
+    (tmp_path / f"reports_{run_id}_r1.csv").write_text(
+        f"run_id,robot,t,type,x,y,source\n"
+        f"{run_id},1,5.0,hazard,{x0 + 0.2},{y0},own\n"
+        f"{run_id},1,6.0,hazard,{x1},{y1},partner\n"
+        f"{run_id},1,7.0,survivor,{x1},{y1},own\n"
+    )
+    row = experiments.summarize_run(run_id, tmp_path)
+    assert row is not None
+    assert (row["n_hazards"], row["hazards_reported"]) == (2, 1)
 
 
 def test_cut_times_end_at_done_or_mission_end() -> None:

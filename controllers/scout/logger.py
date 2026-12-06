@@ -1,4 +1,4 @@
-"""CSV logs of one robot: the per-step log and the survivor reports. No devices.
+"""CSV logs of one robot: the per-step log and the reports (survivors, hazards). No devices.
 
 The robot logs only what it knows (its estimated pose); the true pose is in the
 supervisor's log, joined on run id, robot and time by the analysis.
@@ -18,8 +18,9 @@ LOG_COLUMNS = (
     "survivors_found",
     "distance_m",
 )
-# One row per survivor the robot knows; source is "own" (camera) or "partner" (radio).
-SURVIVOR_COLUMNS = ("run_id", "robot", "t", "x", "y", "source")
+# One row per survivor or hazard place the robot knows; type is "survivor" or "hazard",
+# source is "own" (camera, floor sensors) or "partner" (radio).
+REPORT_COLUMNS = ("run_id", "robot", "t", "type", "x", "y", "source")
 
 
 class StepLogger:

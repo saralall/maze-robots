@@ -39,7 +39,6 @@ PAUSE_WHEN_DONE = True
 PAUSE_DELAY_S = 1.0  # the overlay shows the final DONE lines before the pause
 
 # --- radio and survivors
-RADIO_CHANNEL = 1  # the scouts' channel
 SURVIVOR_MATCH_RADIUS_M = 0.3  # survivors are >= 0.6 m apart; reports were within about 0.05 m
 FOUND_COLOR = (0.0, 0.8, 0.0)
 FOUND_MARKER_RADIUS_M = 0.03  # as wide as the survivor cylinder

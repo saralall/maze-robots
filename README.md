@@ -330,7 +330,7 @@ Or in Webots: **File → Open World…** → pick a file in `worlds/`.
    - The green body LED lights at each survivor.
    - It turns around in front of each dark hazard tile.
    - The first robot to reach the other entrance waits there, and both stop when the second one arrives.
-4. The console prints each robot's state changes. The window runs in real time, so it takes about 1.5 min (maze_a) to 2 min (maze_c) until both stop. Logs go to `results/scout_dev_r1.csv` and `_r2.csv` (overwritten each run); the supervisor writes `results/true_<world>.csv` with run id `dev` (also overwritten).
+4. The console prints each robot's state changes. The window runs in real time, so it takes about 1.5 min (maze_a) to 2 min (maze_c) until both stop. Logs go to `results/scout_dev_r1.csv` and `_r2.csv`, the survivor and hazard reports to `results/reports_dev_r1.csv` and `_r2.csv` (overwritten each run); the supervisor writes `results/true_<world>.csv` with run id `dev` (also overwritten).
 5. **Close without saving** (*File → Revert World* or quit → *Don't save*): world files are only made by `scripts/gen_maze.py`.
 
 Settings can be changed for one run with `controllerArgs` entries of the form `NAME=VALUE`, for example `RADIO_ENABLED=0` or `MODE=bang_bang` (names from `controllers/scout/config.py`).
@@ -413,6 +413,7 @@ worlds/.*.png
 worlds/.*.jpg
 results/true_*.csv       # raw per-run logs; only summaries and charts are committed
 results/scout_*.csv
+results/reports_*.csv
 results/survivors_*.csv
 results/screens/         # screenshots from scripts/capture.py
 ```

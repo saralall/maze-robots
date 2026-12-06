@@ -12,7 +12,7 @@ from controller import LED, Camera, Emitter, Motor, Receiver, Robot  # pyright: 
 import config
 import vision
 from comms import Radio, is_new_place, make_message
-from logger import SURVIVOR_COLUMNS, StepLogger
+from logger import REPORT_COLUMNS, StepLogger
 from motion import FollowerState, Odometry, Pose, WallFollower
 from sensing import SensorReader, get_device
 from states import Inputs, State, next_state, within
@@ -77,14 +77,16 @@ class Scout:
         self.state_since_s = 0.0
         self.half_done = False  # reached the other entrance
         self.partner_half_done = False
-        self.survivors: list[tuple[float, float]] = []  # own and received
+        # Places of survivors and hazards the robot knows, its own and received.
+        self.known: dict[str, list[tuple[float, float]]] = {"survivor": [], "hazard": []}
+        self.sighting: tuple[float, float] | None = None  # a new survivor close in front of the camera
         self.turnarounds_seen = 0
         self.next_status_s = 0.0
         self.step_count = 0
 
         tag = f"{config.RUN_ID}_r{self.robot_id}"
         self.log = StepLogger(RESULTS_DIR / f"scout_{tag}.csv")
-        self.survivor_log = StepLogger(RESULTS_DIR / f"survivors_{tag}.csv", SURVIVOR_COLUMNS)
+        self.report_log = StepLogger(RESULTS_DIR / f"reports_{tag}.csv", REPORT_COLUMNS)
         self.say(f"start layout={self.layout} run_id={config.RUN_ID} radio={config.RADIO_ENABLED} mode={config.MODE}")
 
     def say(self, text: str) -> None:
@@ -94,20 +96,20 @@ class Scout:
         self.motors[0].setVelocity(left_rad_s)
         self.motors[1].setVelocity(right_rad_s)
 
-    def add_survivor(self, pos: tuple[float, float], t_s: float, source: str) -> None:
-        """Remember a survivor and log it; source is "own" (camera) or "partner" (radio)."""
-        self.survivors.append(pos)
-        self.survivor_log.write(
-            {
-                "run_id": config.RUN_ID,
-                "robot": self.robot_id,
-                "t": round(t_s, 3),
-                "x": round(pos[0], 3),
-                "y": round(pos[1], 3),
-                "source": source,
-            }
-        )
-        self.say(f"survivor #{len(self.survivors)} ({source}) at ({pos[0]:.2f}, {pos[1]:.2f})")
+    def report(self, kind: str, pos: tuple[float, float], t_s: float, source: str) -> None:
+        """Remember, log and (if it is the robot's own) send a survivor or hazard at a new place.
+
+        kind is "survivor" or "hazard"; source is "own" (camera or floor sensors) or "partner" (radio).
+        """
+        if not is_new_place(pos, self.known[kind], config.SAME_PLACE_RADIUS_M):
+            return
+        self.known[kind].append(pos)
+        x, y = round(pos[0], 3), round(pos[1], 3)
+        row = {"run_id": config.RUN_ID, "robot": self.robot_id, "t": round(t_s, 3), "type": kind, "x": x, "y": y}
+        self.report_log.write({**row, "source": source})
+        self.say(f"{kind} #{len(self.known[kind])} ({source}) at ({x:.2f}, {y:.2f})")
+        if source == "own" and self.radio is not None:
+            self.radio.send(make_message(kind, self.robot_id, pos=[x, y]))
 
     def send_status(self) -> None:
         if self.radio is not None:
@@ -121,13 +123,10 @@ class Scout:
                 if not self.partner_half_done:
                     self.say("partner reports half done")
                 self.partner_half_done = True
-            elif msg["type"] == "survivor":
-                pos = (float(msg["pos"][0]), float(msg["pos"][1]))
-                if is_new_place(pos, self.survivors, config.SAME_PLACE_RADIUS_M):
-                    self.add_survivor(pos, t_s, "partner")
+            elif msg["type"] in ("survivor", "hazard"):
+                self.report(msg["type"], (float(msg["pos"][0]), float(msg["pos"][1])), t_s, "partner")
 
     def write_log_row(self, t_s: float, pose: Pose) -> None:
-        # survivors_found counts the survivors this robot knows (own and received).
         self.log.write(
             {
                 "run_id": config.RUN_ID,
@@ -137,7 +136,7 @@ class Scout:
                 "est_x": round(pose.x, 4),
                 "est_y": round(pose.y, 4),
                 "est_heading": round(pose.heading, 4),
-                "survivors_found": len(self.survivors),
+                "survivors_found": len(self.known["survivor"]),
                 "distance_m": round(self.odometry.distance_m, 4),
             }
         )
@@ -157,11 +156,11 @@ class Scout:
             return
         self.read_radio(t_s)
         arrived_other, arrived_own = self.check_arrival(pose)
-        survivor_pos = self.look_for_survivor(pose)
-        inputs = self.build_inputs(t_s, arrived_other, arrived_own, survivor_pos)
+        self.sighting = self.look_for_survivor(pose)
+        inputs = self.build_inputs(t_s, arrived_other, arrived_own)
         new_state = next_state(self.state, inputs)
         if new_state != self.state:
-            self.enter(new_state, t_s, pose, survivor_pos)
+            self.enter(new_state, t_s, pose)
         self.act(t_s)
         if self.radio is not None and t_s >= self.next_status_s:
             self.send_status()
@@ -189,16 +188,14 @@ class Scout:
         if detection is None or detection.distance_m > config.SURVIVOR_REPORT_DIST_M:
             return None
         pos = vision.survivor_position(pose, detection)
-        return pos if is_new_place(pos, self.survivors, config.SAME_PLACE_RADIUS_M) else None
+        return pos if is_new_place(pos, self.known["survivor"], config.SAME_PLACE_RADIUS_M) else None
 
-    def build_inputs(
-        self, t_s: float, arrived_other: bool, arrived_own: bool, survivor_pos: tuple[float, float] | None
-    ) -> Inputs:
+    def build_inputs(self, t_s: float, arrived_other: bool, arrived_own: bool) -> Inputs:
         # A survivor is reported only while driving straight, not in the middle of a turn.
         can_report = self.follower.state == FollowerState.FOLLOW
         return Inputs(
             hazard_uturn=self.follower.hazard_uturn,
-            new_survivor=survivor_pos is not None and can_report,
+            new_survivor=self.sighting is not None and can_report,
             report_finished=t_s - self.state_since_s >= config.REPORT_STOP_S,
             arrived_other=arrived_other,
             arrived_own=arrived_own,
@@ -209,7 +206,7 @@ class Scout:
             time_up=t_s >= config.MISSION_TIME_LIMIT_S,
         )
 
-    def enter(self, new_state: State, t_s: float, pose: Pose, survivor_pos: tuple[float, float] | None) -> None:
+    def enter(self, new_state: State, t_s: float, pose: Pose) -> None:
         """Change state and do the one-off actions of leaving the old and entering the new state."""
         old_state = self.state
         self.state = new_state
@@ -217,12 +214,12 @@ class Scout:
         self.say(f"{old_state} -> {new_state}")
         if old_state == State.REPORT_SURVIVOR:
             self.led.set(0)
-        if new_state == State.REPORT_SURVIVOR and survivor_pos is not None:
+        if new_state == State.AVOID_HAZARD:
+            # The U-turn starts at every hazard; only a hazard at a new place is reported.
+            self.report("hazard", (pose.x, pose.y), t_s, "own")
+        if new_state == State.REPORT_SURVIVOR and self.sighting is not None:
             self.led.set(1)  # the visible "survivor found" signal
-            self.add_survivor(survivor_pos, t_s, "own")
-            if self.radio is not None:
-                pos = [round(survivor_pos[0], 3), round(survivor_pos[1], 3)]
-                self.radio.send(make_message("survivor", self.robot_id, pos=pos))
+            self.report("survivor", self.sighting, t_s, "own")
         if new_state in (State.WAIT_PARTNER, State.DONE):
             self.send_status()  # tell the partner at once, not at the next periodic status
         self.write_log_row(t_s, pose)  # every state change is logged, between the periodic rows
@@ -244,7 +241,7 @@ def main() -> None:
     while robot.step(scout.time_step_ms) != -1:
         scout.step()
     scout.log.close()
-    scout.survivor_log.close()
+    scout.report_log.close()
 
 
 if __name__ == "__main__":

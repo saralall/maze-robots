@@ -95,7 +95,6 @@ class Visuals:
         self.visited: set[tuple[int, int]] = set()
 
         self.receiver = supervisor.getDevice("receiver")
-        self.receiver.setChannel(supervisor_config.RADIO_CHANNEL)
         self.receiver.enable(time_step_ms)
 
         self.survivor_xy = survivor_xy or [
