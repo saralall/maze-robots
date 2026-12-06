@@ -1,9 +1,11 @@
 """Tests for analysis/experiments.py (pure Python, no Webots needed)."""
 
+import io
 import math
 import sys
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
@@ -26,8 +28,8 @@ def test_path_length() -> None:
 def test_pose_errors_interpolate_true_pose() -> None:
     """The true position at the estimate's time is interpolated between true samples."""
     true = [(0.0, 0.0, 0.0, 0.0), (0.1, 1.0, 0.0, 0.0), (0.2, 2.0, 0.0, 0.0)]
-    rows = [{"t": "0.16", "est_x": "1.6", "est_y": "0.1"}, {"t": "0.5", "est_x": "2.0", "est_y": "0.0"}]
-    errors = experiments.pose_errors(rows, true)
+    scout = pd.DataFrame({"t": [0.16, 0.5], "est_x": [1.6, 2.0], "est_y": [0.1, 0.0]})
+    errors = experiments.pose_errors(scout, true)
     assert errors[0] == (0.16, pytest.approx(0.1))
     assert errors[1] == (0.5, pytest.approx(0.0))  # after the last sample: the last true pose
 
@@ -43,21 +45,22 @@ def test_match_survivors_first_time_and_error() -> None:
 
 def test_done_time() -> None:
     """The mission time of a robot is its first DONE row."""
-    rows = [{"t": "1.0", "state": "EXPLORE"}, {"t": "2.5", "state": "DONE"}, {"t": "3.0", "state": "DONE"}]
-    assert experiments.done_time(rows) == 2.5
-    assert experiments.done_time(rows[:1]) is None
+    scout = pd.DataFrame({"t": [1.0, 2.5, 3.0], "state": ["EXPLORE", "DONE", "DONE"]})
+    assert experiments.done_time(scout) == 2.5
+    assert experiments.done_time(scout.head(1)) is None
 
 
 def test_wait_time() -> None:
     """The wait is the time between the first and the last WAIT_PARTNER row."""
-    rows = [
-        {"t": "80.0", "state": "EXPLORE"},
-        {"t": "86.0", "state": "WAIT_PARTNER"},
-        {"t": "94.0", "state": "WAIT_PARTNER"},
-        {"t": "94.1", "state": "DONE"},
-    ]
-    assert experiments.wait_time(rows) == 8.0
-    assert experiments.wait_time(rows[:1]) is None
+    scout = pd.DataFrame({"t": [80.0, 86.0, 94.0, 94.1], "state": ["EXPLORE", "WAIT_PARTNER", "WAIT_PARTNER", "DONE"]})
+    assert experiments.wait_time(scout) == 8.0
+    assert experiments.wait_time(scout.head(1)) is None
+
+
+def as_read(rows: list[dict[str, str]]) -> pd.DataFrame:
+    """The rows as pandas reads them back from summary.csv (numbers, booleans, NaN for blanks)."""
+    text = ",".join(rows[0]) + "\n" + "\n".join(",".join(r[k] for k in rows[0]) for r in rows)
+    return pd.read_csv(io.StringIO(text))
 
 
 def test_aggregate_means_and_success_rate() -> None:
@@ -65,6 +68,7 @@ def test_aggregate_means_and_success_rate() -> None:
     base = {
         "layout": "maze_a",
         "setup": "T1",
+        "kind": "verification",
         "collisions": "0",
         "hazard_entries": "0",
         "time_all_survivors_s": "",
@@ -80,7 +84,7 @@ def test_aggregate_means_and_success_rate() -> None:
         "robot2_delay_s": "0.0",
     }
     rows = [{**base, "success": "True", "time_s": "100"}, {**base, "success": "False", "time_s": ""}]
-    (row,) = experiments.aggregate(rows)
+    (row,) = experiments.aggregate(as_read(rows)).to_dict("records")
     assert row["success_rate"] == 0.5
     assert row["time_s_mean"] == 100.0
     assert row["time_s_std"] == ""
@@ -91,6 +95,7 @@ def test_aggregate_keeps_each_start_delay_apart() -> None:
     base = {
         "layout": "maze_a",
         "setup": "T7",
+        "kind": "verification",
         "collisions": "0",
         "hazard_entries": "0",
         "success": "True",
@@ -106,7 +111,7 @@ def test_aggregate_keeps_each_start_delay_apart() -> None:
         "wait_partner_s": "",
     }
     rows = [{**base, "robot2_delay_s": "12.0", "time_s": "106"}, {**base, "robot2_delay_s": "6.0", "time_s": "100"}]
-    groups = experiments.aggregate(rows)
+    groups = experiments.aggregate(as_read(rows)).to_dict("records")
     assert [(g["robot2_delay_s"], g["time_s_mean"], g["runs"]) for g in groups] == [(6.0, 100.0, 1), (12.0, 106.0, 1)]
 
 

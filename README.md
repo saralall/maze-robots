@@ -164,7 +164,7 @@ uv --version
 | --- | --- | --- |
 | *(regular)* | `numpy` | Robot controllers (camera processing) |
 | `dev` | `pytest`, `ruff`, `basedpyright`, … | Testing, linting, type checking |
-| `analysis` | `pandas`, `matplotlib`, `tabulate`, … | Test result analysis, report charts |
+| `analysis` | `pandas`, `matplotlib`, `seaborn` | Test result analysis, report charts |
 
 ### ⚠️ Do not upgrade NumPy past 2.3
 
@@ -195,9 +195,9 @@ Each package is tested in a separate process doing real work (not just an import
 
 ```text
 OK       numpy: 2.3.x
-OK       pandas + tabulate: ...
+OK       pandas: ...
 ...
-9/9 checks passed
+7/7 checks passed
 ```
 
 | Result | Meaning | Fix |

@@ -171,7 +171,7 @@ Charts: `mission_time_realistic.png`, `time_all_survivors.png`, `time_full_cover
 
 ### 3.2 P vs bang-bang wall following (T3R vs T4R)
 
-Chart: `wall_gap.png`. Mean ± std of 5 seeds:
+Charts: `wall_gap_mean.png`, `wall_gap_std.png`. Mean ± std of 5 seeds:
 
 | Maze | Mode | Mission time (s) | Gap mean (cm) | Gap std (cm) | Closest to a wall (cm) |
 |---|---|---|---|---|---|
@@ -318,7 +318,7 @@ Charts: `setpoint_gap.png`, `gain_gap_std.png`.
 
 ### 4.3 Controller gains: P gain and damping (K000–K800, H000–H200; maze_b and maze_c, with noise)
 
-Chart: `gain_sweep.png`. One gain is changed at a time (the other stays at 1×), on T3R
+Charts: `gain_sweep_p.png` (P gain), `gain_sweep_damping.png` (damping gain). One gain is changed at a time (the other stays at 1×), on T3R
 (noise level 1 + start offsets). Each value has 2–3 seeds; the values at the pass/fail
 boundary (damping 0× and 0.1×) and T3R have 5. Gap std in cm (maze_b / maze_c) and runs
 that succeeded:
@@ -385,7 +385,7 @@ noise (2–20 %). Charts: `noise_success.png`, `noise_final_error.png`,
 
 ### 4.5 Radio message loss (L25, L50, L90; with noise)
 
-Chart: `radio_loss.png`. Each message from the partner is dropped on arrival with the
+Charts: `radio_loss_time.png`, `radio_loss_shared.png`. Each message from the partner is dropped on arrival with the
 given probability (`RADIO_DROP_RATE`, own random generator seeded per run and robot), on
 T3R, 3 mazes × 3 seeds. The message format is unchanged.
 

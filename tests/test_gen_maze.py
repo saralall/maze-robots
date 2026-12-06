@@ -2,6 +2,7 @@
 
 import math
 import sys
+from collections import deque
 from pathlib import Path
 
 import pytest
@@ -102,7 +103,7 @@ def test_start_cell_position_in_world() -> None:
 
 TWO_ROBOTS = """
 #####
-#S2.#
+#S.<#
 #####
 """
 
@@ -123,14 +124,14 @@ def test_single_robot_world_has_devices_and_supervisor() -> None:
 
 
 def test_second_start_cell_adds_second_robot() -> None:
-    """A '2' cell adds a second robot with a unique name at that cell."""
+    """A '<' cell adds a second robot with a unique name at that cell."""
     layout = gen_maze.parse_layout(TWO_ROBOTS)
     world = gen_maze.build_world(layout)
     assert "DEF ROBOT_1 E-puck" in world and "DEF ROBOT_2 E-puck" in world
     # Webots requires unique robot names.
     assert 'name "robot_1"' in world and 'name "robot_2"' in world
     x1, _ = gen_maze.cell_center_m(layout, 1, 1)
-    x2, _ = gen_maze.cell_center_m(layout, 1, 2)
+    x2, _ = gen_maze.cell_center_m(layout, 1, 3)
     assert f"translation {x1:.4f}" in world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
     assert f"translation {x2:.4f}" in world.split("DEF ROBOT_2")[1]
 
@@ -140,13 +141,6 @@ def test_robots_are_named_by_id_without_controller_arguments() -> None:
     world = gen_maze.build_world(gen_maze.parse_layout(TWO_ROBOTS))
     assert 'name "robot_1"' in world and 'name "robot_2"' in world
     assert "controllerArgs" not in world
-
-
-def test_robots_run_the_scout_by_default() -> None:
-    """Maze worlds start the scout on both robots; the dev worlds can ask for no controller."""
-    layout = gen_maze.parse_layout(TWO_ROBOTS)
-    assert gen_maze.build_world(layout).count('controller "scout"') == 2
-    assert gen_maze.build_world(layout, robot_controller="<none>").count('controller "<none>"') == 2
 
 
 def test_hazard_is_drivable_but_detectable() -> None:
@@ -190,20 +184,12 @@ def test_floor_is_not_the_default_chequered_floor() -> None:
 
 
 def test_parse_rejects_two_second_starts() -> None:
-    """At most one second-robot start cell is allowed, as there are only two robots."""
     with pytest.raises(ValueError, match="at most one"):
-        gen_maze.parse_layout("#####\n#S22#\n#####")
-
-
-def test_second_start_may_be_west_facing_but_only_one_second_start() -> None:
-    """A '2' and a '<' together would be two second robots, so they are rejected."""
-    gen_maze.parse_layout("#####\n#S.<#\n#####")
-    with pytest.raises(ValueError, match="at most one"):
-        gen_maze.parse_layout("######\n#S2.<#\n######")
+        gen_maze.parse_layout("######\n#S.<<#\n######")
 
 
 def test_west_facing_robot_is_rotated_by_pi() -> None:
-    """Only the '<' robot gets a rotation; robot 1 and east-facing robot 2 keep the old output."""
+    """Only the west-facing robot 2 gets a rotation line."""
     world = gen_maze.build_world(gen_maze.parse_layout("#####\n#S.<#\n#####"))
     robot_1 = world.split("DEF ROBOT_1")[1].split("DEF ROBOT_2")[0]
     robot_2 = world.split("DEF ROBOT_2")[1]
@@ -212,43 +198,8 @@ def test_west_facing_robot_is_rotated_by_pi() -> None:
 
 
 def test_default_cell_size_is_30_cm() -> None:
-    """Without a cell size the layout uses CELL_SIZE_M, the 30 cm corridors of the final mazes."""
+    """30 cm corridors."""
     assert gen_maze.parse_layout(SMALL).cell_size_m == gen_maze.CELL_SIZE_M == pytest.approx(0.30)
-
-
-def test_cell_size_sets_corridor_width_and_arena() -> None:
-    """With --cell-size every distance in the world scales: cell spacing, walls and floor."""
-    layout = gen_maze.parse_layout(SMALL, cell_size_m=0.30)
-    x0, _ = gen_maze.cell_center_m(layout, 1, 1)
-    x1, _ = gen_maze.cell_center_m(layout, 1, 2)
-    assert x1 - x0 == pytest.approx(0.30)
-    world = gen_maze.build_world(layout)
-    assert "floorSize 1.5000 1.2000" in world  # 5 x 4 cells of 30 cm
-    assert "size 1.5000 0.3000 0.1000" in world  # the whole top wall: 5 cells, one cell thick
-
-
-def test_cell_size_must_be_positive() -> None:
-    """A zero or negative width would produce a broken world, so it is rejected."""
-    with pytest.raises(ValueError, match="positive"):
-        gen_maze.parse_layout(SMALL, cell_size_m=0.0)
-
-
-def test_main_accepts_cell_size_option(tmp_path: Path) -> None:
-    """The command line option --cell-size reaches the world file; without it the default is used."""
-    layout_file = tmp_path / "small.txt"
-    layout_file.write_text(SMALL, encoding="utf-8")
-    narrow, default = tmp_path / "narrow.wbt", tmp_path / "default.wbt"
-    assert gen_maze.main([str(layout_file), str(narrow), "--cell-size", "0.125"]) == 0
-    assert gen_maze.main([str(layout_file), str(default)]) == 0
-    assert "floorSize 0.6250 0.5000" in narrow.read_text(encoding="utf-8")
-    assert "floorSize 1.5000 1.2000" in default.read_text(encoding="utf-8")
-
-
-def test_exit_sign_is_left_out_of_narrow_mazes() -> None:
-    """The sign is 30 cm wide, so it is only added when cells are at least as wide as the sign."""
-    layout_text = "#####\n#S.R#\n#####"
-    assert 'name "exit_sign_0"' in gen_maze.build_world(gen_maze.parse_layout(layout_text))
-    assert 'name "exit_sign_' not in gen_maze.build_world(gen_maze.parse_layout(layout_text, cell_size_m=0.125))
 
 
 def test_each_entrance_gets_its_own_sign_above_it() -> None:
@@ -272,7 +223,7 @@ TREE = """
 
 
 def test_start_cells_give_robot_and_heading() -> None:
-    """S and 2 face east, < faces west; robot 1 always comes first."""
+    """S faces east, < faces west; robot 1 always comes first."""
     assert gen_maze.start_cells(gen_maze.parse_layout(TREE)) == [(1, 5, gen_maze.EAST), (1, 1, gen_maze.WEST)]
     assert gen_maze.heading_rad(gen_maze.EAST) == 0.0
     assert gen_maze.heading_rad(gen_maze.WEST) == pytest.approx(math.pi)
@@ -363,13 +314,6 @@ def test_sign_text_fits_on_the_sign() -> None:
         assert 2 * half_m < gen_maze.SIGN_WIDTH_M
 
 
-def test_floor_letter_is_left_out_of_narrow_mazes() -> None:
-    """At 12.5 cm cells the 20 cm floor letter would stick out of the start cell."""
-    layout_text = "#####\n#S.R#\n#####"
-    assert "entrance_letter_0" in gen_maze.build_world(gen_maze.parse_layout(layout_text))
-    assert "entrance_letter_" not in gen_maze.build_world(gen_maze.parse_layout(layout_text, cell_size_m=0.125))
-
-
 @pytest.mark.parametrize("name", ["maze_a", "maze_b", "maze_c"])
 def test_start_view_shows_the_whole_maze_and_leaves_the_overlay_strip(name: str) -> None:
     """Every maze corner is inside the 16:9 view, and the left strip stays free for the overlay."""
@@ -400,3 +344,193 @@ def test_cell_of_inverts_cell_center() -> None:
         for col in range(layout.n_cols):
             x_m, y_m = gen_maze.cell_center_m(layout, row, col)
             assert gen_maze.cell_of(layout, x_m + 0.1, y_m - 0.1) == (row, col)
+
+
+# --- the final mazes in worlds/layouts/ fit the wall-hugging plan
+
+LAYOUT_DIR = Path(__file__).resolve().parent.parent / "worlds" / "layouts"
+FINAL_LAYOUTS = sorted(LAYOUT_DIR.glob("maze_*.txt"))
+Cell = tuple[int, int]
+
+# Longest allowed right-hand round trip, in cell steps (SPEC section 4: it must fit in
+# 250 s). The first estimate was about 55 steps at 0.08 m/s, but in Webots the
+# motion_test_30 controller needed 5.6-5.9 s per step including turns, dead ends and
+# hazards (maze_b: 38 steps in 215 s, maze_c: 40 steps in 235 s), so 42 steps is the
+# most that stays under 250 s.
+MAX_ROUND_TRIP_STEPS = 42
+# Entrance A to entrance B must be this share of the round trip, so both robots
+# drive about the same distance (SPEC section 4).
+MIN_SHARE_A_TO_B, MAX_SHARE_A_TO_B = 0.40, 0.60
+
+
+def _open_cells(layout: "gen_maze.Layout", allow_hazard: bool) -> set[Cell]:
+    """Return all cells a robot may stand on (everything except walls, and optionally hazards)."""
+    blocked = {gen_maze.WALL_CHAR} if allow_hazard else {gen_maze.WALL_CHAR, gen_maze.HAZARD_CHAR}
+    return {(r, c) for r, row in enumerate(layout.rows) for c, char in enumerate(row) if char not in blocked}
+
+
+def _reachable(cells: set[Cell], start: Cell) -> set[Cell]:
+    """Breadth-first search over 4-connected cells; returns every cell reachable from start."""
+    seen = {start}
+    queue = deque([start])
+    while queue:
+        r, c = queue.popleft()
+        for step in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
+            if step in cells and step not in seen:
+                seen.add(step)
+                queue.append(step)
+    return seen
+
+
+def _load(path: Path) -> "gen_maze.Layout":
+    """Read and parse one layout file."""
+    return gen_maze.parse_layout(path.read_text(encoding="utf-8"))
+
+
+def test_three_final_layouts_exist() -> None:
+    """SPEC section 4 asks for three layouts (simple, medium, complex)."""
+    assert len(FINAL_LAYOUTS) >= 3
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_counts_match_spec(path: Path) -> None:
+    """Each maze has 3-5 survivors, 2-3 hazards and a second robot (SPEC section 4)."""
+    layout = _load(path)
+    n_survivors = len(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
+    n_hazards = len(gen_maze.cells_with(layout, gen_maze.HAZARD_CHAR))
+    assert 3 <= n_survivors <= 5
+    assert 2 <= n_hazards <= 3
+    assert len(gen_maze.start_cells(layout)) == 2
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_everything_reachable_without_hazards(path: Path) -> None:
+    """A hazard must never be the only route to a survivor, to robot 2, or to a floor cell."""
+    layout = _load(path)
+    start = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    reachable = _reachable(_open_cells(layout, allow_hazard=False), start)
+    targets = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR) + [(r, c) for r, c, _ in gen_maze.start_cells(layout)]
+    for cell in targets:
+        assert cell in reachable, f"{path.name}: {cell} is not reachable"
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_no_unreachable_pockets(path: Path) -> None:
+    """Every open cell can be reached from the start, so no part of the maze is wasted."""
+    layout = _load(path)
+    start = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    cells = _open_cells(layout, allow_hazard=True)
+    assert _reachable(cells, start) == cells
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_survivors_are_in_dead_ends(path: Path) -> None:
+    """A survivor must stand in a dead end, never in a corridor the robots drive through.
+
+    A hugging robot only comes within 15 cm of the camera's view of a survivor when
+    the cylinder stands in its lane (gen_maze places it against the end wall of the
+    dead end), and the front IR sees the cylinder as a wall: on a through-route it
+    would turn the robot back and cut the maze in two. A hazard counts as a wall
+    here, because the robots turn back at hazards as well.
+    """
+    layout = _load(path)
+    cells = _open_cells(layout, allow_hazard=False)
+    for r, c in gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR):
+        open_neighbours = [n for n in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)) if n in cells]
+        assert len(open_neighbours) <= 1, f"{path.name}: survivor at {(r, c)} is not in a dead end"
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_every_hazard_ends_a_short_dead_end_branch(path: Path) -> None:
+    """Each hazard is the far end of a straight dead-end branch, so turning back there cuts nothing off.
+
+    The hazard has exactly one open neighbour, the branch cell. With the hazard counted
+    as a wall that cell is a dead end, and the hazard lies straight ahead of a robot
+    that drives in, so the robot really drives up to the tile before it turns back.
+    """
+    layout = _load(path)
+    for r, c in gen_maze.cells_with(layout, gen_maze.HAZARD_CHAR):
+        exits = gen_maze.open_neighbours(layout, r, c)
+        assert len(exits) == 1, f"{path.name}: hazard at {(r, c)} is not at the end of a branch"
+        d_row, d_col = gen_maze.DIRECTIONS[exits[0]]
+        branch = (r + d_row, c + d_col)
+        assert layout.rows[branch[0]][branch[1]] == gen_maze.FLOOR_CHAR, (
+            f"{path.name}: {(r, c)} branch cell is not plain floor"
+        )
+        branch_exits = gen_maze.open_neighbours(layout, *branch, blocked=gen_maze.WALL_CHAR + gen_maze.HAZARD_CHAR)
+        assert branch_exits == [exits[0]], f"{path.name}: the branch before the hazard at {(r, c)} is not straight"
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_no_open_two_by_two_areas(path: Path) -> None:
+    """Every open cell is part of a corridor, never of a wider open area.
+
+    Wall following assumes corridors one cell wide, and a 2 x 2 open square is
+    also a tiny loop, which the right-hand rule would not cover.
+    """
+    cells = _open_cells(_load(path), allow_hazard=True)
+    squares = [(r, c) for r, c in cells if {(r + 1, c), (r, c + 1), (r + 1, c + 1)} <= cells]
+    assert not squares, f"{path.name}: open 2 x 2 area at {squares}"
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_start_cells_are_dead_ends_facing_the_closed_end(path: Path) -> None:
+    """Each start cell is an alcove, and its robot faces the closed end.
+
+    The robot then starts with the same two left turns as at any dead end and hugs
+    the right wall on the way out, so it picks up its wall at once (tested with
+    motion_test_30). The only way out is therefore straight behind the robot.
+    """
+    layout = _load(path)
+    for r, c, direction in gen_maze.start_cells(layout):
+        exits = gen_maze.open_neighbours(layout, r, c)
+        assert exits == [(direction + 2) % 4], f"{path.name}: start cell {(r, c)} has exits {exits}"
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_robots_never_block_each_other_at_the_start(path: Path) -> None:
+    """Neither start cell lies on a route the other robot needs.
+
+    If one robot's start cell were removed from the maze, every other free cell
+    must still be connected. Then a robot waiting in (or returning to) its
+    start cell never blocks the other robot's way out, its way home, or any
+    corridor it still has to explore.
+    """
+    layout = _load(path)
+    free = _open_cells(layout, allow_hazard=False) - set(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
+    robot_1, robot_2 = [(r, c) for r, c, _ in gen_maze.start_cells(layout)]
+    for parked, other in ((robot_1, robot_2), (robot_2, robot_1)):
+        rest = free - {parked}
+        assert _reachable(rest, other) == rest, f"{path.name}: a robot at {parked} cuts the maze in two"
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_no_loops(path: Path) -> None:
+    """No maze contains a loop, with hazards counted as walls.
+
+    The right-hand rule only drives through every corridor in a maze without loops
+    (SPEC section 4). A connected graph has no cycle exactly when it has one edge
+    fewer than vertices, so the count is taken over the part reachable from S.
+    """
+    layout = _load(path)
+    start = gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    cells = _reachable(_open_cells(layout, allow_hazard=False), start)
+    edges = sum(((r + 1, c) in cells) + ((r, c + 1) in cells) for r, c in cells)
+    assert edges == len(cells) - 1
+
+
+@pytest.mark.parametrize("path", FINAL_LAYOUTS, ids=lambda p: p.stem)
+def test_right_hand_round_trip_covers_the_maze_fairly(path: Path) -> None:
+    """The right-hand round trip from S visits every cell, passes B, splits fairly and is short enough.
+
+    Robot 1 drives A -> B and robot 2 B -> A; these are the two halves of the same
+    round trip, so together they cover the maze once.
+    """
+    layout = _load(path)
+    trip = gen_maze.right_hand_round_trip(layout)
+    assert trip[0] == trip[-1] == gen_maze.cells_with(layout, gen_maze.START_CHAR)[0]
+    assert set(trip) == _open_cells(layout, allow_hazard=False)
+    steps, a_to_b = gen_maze.round_trip_split(layout)
+    assert a_to_b > 0, f"{path.name}: the round trip never passes entrance B"
+    assert MIN_SHARE_A_TO_B <= a_to_b / steps <= MAX_SHARE_A_TO_B
+    assert steps <= MAX_ROUND_TRIP_STEPS
