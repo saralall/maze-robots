@@ -76,6 +76,7 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
     - [Rules for world files](#rules-for-world-files)
   - [8. Run the scouts](#8-run-the-scouts)
     - [In the Webots window](#in-the-webots-window)
+    - [Screenshots (no window needed)](#screenshots-no-window-needed)
     - [Experiments (headless)](#experiments-headless)
   - [9. Project structure](#9-project-structure)
     - [Git-ignored (local only)](#git-ignored-local-only)
@@ -340,6 +341,20 @@ Settings can be changed for one run with `controllerArgs` entries of the form `N
 - **Partner failure (T8) in the window:** add `controllerArgs [ "ROBOT_2_FAIL_AT_S=40" ]` to `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
 - **The robot's camera view:** *Overlays → Camera Devices → camera* (per robot) shows what the survivor detection sees.
 
+### Screenshots (no window needed)
+
+`scripts/capture.py` runs a maze with the demo visuals on and saves images of the 3D view to `results/screens/<maze>/` (git-ignored). It renders on a virtual screen (`xvfb-run`; package `xorg-server-xvfb` on Arch, `xorg-x11-server-Xvfb` on Fedora, `xvfb` on Debian/Ubuntu), on the CPU, so keep runs short:
+
+```bash
+uv run python scripts/capture.py --layouts maze_a maze_b maze_c --times 1 --worst-overlay  # framing + overlay, ~10 s per maze
+uv run python scripts/capture.py --layouts maze_c --times 25        # trails after 25 s of driving
+uv run python scripts/capture.py --layouts maze_a --times 9 --follow 1   # close-up of robot 1
+```
+
+`--worst-overlay` shows the longest overlay text of a real run (end of maze_c) already at t = 1 s. `--top 4` adds a straight-down view from 4 m, `--window` uses the real display. The mazes run one after another; the run's logs are deleted afterwards. The script exits with code 1 if a maze gave no images (rerun with `--window` to see Webots' errors).
+
+**Image size.** The images are as large as Webots' 3D view, and Webots reuses the window layout it saved last time (`~/.config/Cyberbotics/Webots-R2025a.conf`), side panels included. `--screen` (default 1280x720) only sets the virtual screen, which must be at least that large. For large report images: open Webots once, maximise the window, close the scene tree, text editor and console, then quit; later captures use that layout.
+
 ### Experiments (headless)
 
 ```bash
@@ -365,6 +380,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── controllers/          # Robot programs, one folder per controller
 │   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
 │   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (SV, SO)
+│   ├── capture/          #   Screenshots of the 3D view (used by scripts/capture.py only)
 │   └── check_python/     #   Setup check: Python path + numpy status
 ├── libraries/            # Webots project folder (shared libraries; unused for now)
 ├── plugins/              # Webots project folder (physics, remote control, robot windows)
@@ -372,6 +388,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── docs/                 # Experiment write-up, images
 ├── results/              # Summary CSVs and charts (raw per-run logs are git-ignored)
 ├── scripts/
+│   ├── capture.py        # Screenshots of a run with the demo visuals (virtual screen)
 │   ├── check_env.py      # Smoke-tests every Python package
 │   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
 │   └── run_experiments.py   # Headless scout experiments (T1-T8 and the V/W/G/N/SV/SO experiments)
@@ -397,6 +414,7 @@ worlds/.*.jpg
 results/true_*.csv       # raw per-run logs; only summaries and charts are committed
 results/scout_*.csv
 results/survivors_*.csv
+results/screens/         # screenshots from scripts/capture.py
 ```
 
 ---
