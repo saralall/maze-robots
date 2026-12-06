@@ -8,7 +8,7 @@ tiles are blocked. BFS visits cells in order of their distance from the start,
 so the first time it reaches the goal it has found a shortest route.
 
 This is offline analysis only: the robots themselves build no map.
-Input: the layout files and results/survivors_<run_id>_r<id>.csv of one run
+Input: the layout files and results/reports_<run_id>_r<id>.csv of one run
 (default: the T3 seed 1 run of each maze). Output: results/charts/rescue_map_<maze>.png.
 
 Usage:
@@ -27,8 +27,8 @@ import matplotlib.pyplot as plt  # must come after choosing the backend
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
 
-import experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-import plots  # pyright: ignore[reportMissingImports]
+import experiments  # found via the sys.path line above
+import plots
 
 gen_maze = experiments.gen_maze
 Cell = tuple[int, int]  # (row, col)
@@ -67,12 +67,12 @@ def best_route(layout: "gen_maze.Layout", entrances: list[Cell], goal: Cell) -> 
 
 def reported_survivors(run_id: str) -> list[tuple[float, float]]:
     """Estimated (x, y) in metres of every survivor a robot saw itself in one run."""
-    logs = [experiments.read_csv(experiments.RESULTS_DIR / f"survivors_{run_id}_r{robot}.csv") for robot in (1, 2)]
+    logs = [experiments.read_csv(experiments.RESULTS_DIR / f"reports_{run_id}_r{robot}.csv") for robot in (1, 2)]
     return [
         tuple(xy)
         for log in logs
         if not log.empty
-        for xy in log.loc[log["source"] == "own", ["x", "y"]].to_numpy().tolist()
+        for xy in log.loc[(log["source"] == "own") & (log["type"] == "survivor"), ["x", "y"]].to_numpy().tolist()
     ]
 
 

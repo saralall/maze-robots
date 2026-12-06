@@ -34,9 +34,6 @@ def test_unknown_column_is_rejected(tmp_path: Path) -> None:
 def test_columns_match_spec() -> None:
     assert LOG_COLUMNS == (
         "run_id",
-        "setup",
-        "layout",
-        "seed",
         "t",
         "robot",
         "state",
@@ -44,6 +41,5 @@ def test_columns_match_spec() -> None:
         "est_y",
         "est_heading",
         "survivors_found",
-        "hazard_entries",
         "distance_m",
     )

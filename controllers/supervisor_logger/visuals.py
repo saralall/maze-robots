@@ -1,25 +1,17 @@
-"""Demo visuals drawn by the supervisor: robot trails, a text overlay and "found" markers.
+"""Demo visuals of the supervisor: robot trails, a text overlay, "found" markers, pause when all are DONE.
 
-It also pauses the run once every robot has reported DONE by radio. The trails and the
-green balls have no boundingObject and are hidden from both robot cameras, and runs with
-them give the same robot logs as runs without them.
-Devices: the supervisor's own radio receiver (it gets its own copy of every packet, so
-listening takes nothing away from the robots).
+Trails and markers have no physics and are hidden from the robot cameras, so the robots run the same.
+Devices: the supervisor's own receiver (it gets its own copy of every packet, taking nothing from the robots).
 """
 
-import sys
 from pathlib import Path
 
+import comms  # comms and gen_maze are found via supervisor_logger.py's sys.path lines
+import gen_maze
+import helpers
 import supervisor_config
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.append(str(ROOT / "scripts"))
-sys.path.append(str(ROOT / "controllers" / "scout"))
-
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via sys.path
-import helpers
-
-import comms  # pyright: ignore[reportMissingImports]  # found via sys.path
 
 
 def layout_file(world_name: str) -> Path:
@@ -95,7 +87,6 @@ class Visuals:
         self.visited: set[tuple[int, int]] = set()
 
         self.receiver = supervisor.getDevice("receiver")
-        self.receiver.setChannel(supervisor_config.RADIO_CHANNEL)
         self.receiver.enable(time_step_ms)
 
         self.survivor_xy = survivor_xy or [

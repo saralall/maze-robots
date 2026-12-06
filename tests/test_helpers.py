@@ -1,15 +1,13 @@
 """Tests for controllers/supervisor_logger/helpers.py."""
 
 import math
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "controllers" / "supervisor_logger"))
 
-import helpers  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import helpers
 
 
 def _rotation_about_z(angle_rad: float) -> list[float]:
@@ -116,6 +114,12 @@ def test_survivor_event() -> None:
     assert helpers.message_event(msg, {}, {}) == "R1 survivor (0.52, -1.10)"
 
 
+def test_hazard_event() -> None:
+    """A hazard report is shown like a survivor report."""
+    msg = {"type": "hazard", "robot": 2, "pos": [-0.3, 0.6]}
+    assert helpers.message_event(msg, {}, {}) == "R2 hazard (-0.30, 0.60)"
+
+
 def test_nearest_survivor() -> None:
     """The closest cylinder within the radius matches; too far or no cylinders gives None."""
     survivors = [(0.0, 0.0), (1.0, 0.0)]
@@ -138,7 +142,7 @@ def test_overlay_lines() -> None:
 
 def test_every_state_has_a_short_word() -> None:
     """Every scout state has an overlay word; an unknown state is shown as it is."""
-    from states import State  # pyright: ignore[reportMissingImports]  # controllers/scout is on the pytest path
+    from states import State
 
     assert set(helpers.STATE_WORDS) == {state.value for state in State}
     assert helpers.state_word("NEW_STATE") == "NEW_STATE"

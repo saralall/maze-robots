@@ -47,10 +47,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
 sys.path.insert(0, str(ROOT / "controllers" / "scout"))
 
-import experiments  # pyright: ignore[reportMissingImports]
-from experiments import gen_maze, run_experiments  # pyright: ignore[reportMissingImports]
-
-import config as scout_config  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
+import config as scout_config  # found via the sys.path lines above
+import experiments
+from experiments import gen_maze, run_experiments
 
 RESULTS_DIR = ROOT / "results"
 CHARTS_DIR = RESULTS_DIR / "charts"

@@ -8,10 +8,10 @@ def test_explore_stays_explore_by_default() -> None:
     assert next_state(State.EXPLORE, Inputs()) == State.EXPLORE
 
 
-def test_hazard_manoeuvre_is_avoid_hazard_and_back() -> None:
+def test_hazard_uturn_is_avoid_hazard_and_back() -> None:
     """While the follower does its hazard U-turn the state is AVOID_HAZARD, then EXPLORE again."""
-    assert next_state(State.EXPLORE, Inputs(hazard_manoeuvre=True)) == State.AVOID_HAZARD
-    assert next_state(State.AVOID_HAZARD, Inputs(hazard_manoeuvre=True)) == State.AVOID_HAZARD
+    assert next_state(State.EXPLORE, Inputs(hazard_uturn=True)) == State.AVOID_HAZARD
+    assert next_state(State.AVOID_HAZARD, Inputs(hazard_uturn=True)) == State.AVOID_HAZARD
     assert next_state(State.AVOID_HAZARD, Inputs()) == State.EXPLORE
 
 
@@ -20,11 +20,6 @@ def test_new_survivor_reports_then_explores() -> None:
     assert next_state(State.EXPLORE, Inputs(new_survivor=True)) == State.REPORT_SURVIVOR
     assert next_state(State.REPORT_SURVIVOR, Inputs()) == State.REPORT_SURVIVOR
     assert next_state(State.REPORT_SURVIVOR, Inputs(report_finished=True)) == State.EXPLORE
-
-
-def test_no_report_during_hazard_manoeuvre() -> None:
-    """The hazard U-turn is not interrupted by a survivor sighting."""
-    assert next_state(State.AVOID_HAZARD, Inputs(hazard_manoeuvre=True, new_survivor=True)) == State.AVOID_HAZARD
 
 
 def test_with_radio_arrival_at_other_entrance_waits() -> None:

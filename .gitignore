@@ -238,6 +238,7 @@ __marimo__/
 results/true_*.csv
 # Raw per-run logs of the scouts (summary CSVs and charts are committed)
 results/scout_*.csv
+results/reports_*.csv
 results/survivors_*.csv
 # Screenshots from scripts/capture.py
 results/screens/

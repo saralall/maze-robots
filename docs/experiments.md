@@ -103,6 +103,7 @@ robots never do.
 | Closest to a wall | Smallest true clearance between robot and wall |
 | Collision | True clearance ≤ 2 mm, or the two robots touching |
 | Hazard entry | The robot's centre inside a hazard tile |
+| Hazards reported | Hazard tiles with a robot's own hazard report within 0.3 m of the tile centre (either robot) |
 | Odometry error | Distance between the odometry estimate and the true position |
 | Survivors known by both | Survivors that both robots know at the end (seen or received by radio) |
 
@@ -133,6 +134,13 @@ robots never do.
 **104 of 105 runs succeed.** Every survivor was reported, every corridor cell was visited
 and there were no collisions and no hazard entries in any of the 210 verification runs (with
 and without noise). The one failure is a T8R run in maze_c (section 3.3).
+
+**Every hazard was reported** in every successful verification run (209 of 210; the failed
+T8R run stopped at 300 s before its third hazard). A robot reports a hazard when it starts
+the U-turn, about 0.2 m from the tile centre, so the reports land 0.15–0.2 m from it. When
+the partner fails (T6, T8) robot 1 reports the hazards of the other half too. Both robots
+drive the cycle in the same direction, so they meet a hazard from the same side and the
+second report of a hazard is recognised as the same place.
 
 ### 3.1 Mission time, survivors and coverage (T1R, T2R, T3R)
 
@@ -360,19 +368,21 @@ noise (2–20 %). Charts: `noise_success.png`, `noise_final_error.png`,
 | Level | 0 (T3) | 1 | 2 | 3 | 4 |
 |---|---|---|---|---|---|
 | Success (of 15) | 15 | 15 | 15 | 13 | 0 |
-| Mission time maze_c (s) | 129.2 | 129.9 | 133.1 | 166.0 | – |
-| Gap std (cm) | 0.11 | 0.11 | 0.14 | 0.23 | 0.71 |
-| Collisions (all runs) | 0 | 0 | 0 | 0 | 16 |
+| Mission time maze_c (s) | 129.2 | 129.9 | 133.1 | 172.2 | – |
+| Gap std (cm) | 0.11 | 0.11 | 0.14 | 0.23 | 0.77 |
+| Collisions (all runs) | 0 | 0 | 0 | 0 | 6 |
 
 - **Robust up to level 2** (encoder noise 0.005 rad per step, wheel scale 1 %, compass
   noise 0.02 rad and bias 0.01 rad, IR noise 5 %): every run succeeds and takes at most
   4 % longer.
-- **Level 3 slows the robots down** (+24 to +34 % mission time, counting only the runs
-  that finished) because the noisy readings trigger extra corrections and turns. 2 of
-  5 runs in maze_b time out.
+- **Level 3 slows the robots down** (+27 to +33 % mission time, counting only the runs
+  that finished) because the noisy readings trigger extra corrections and turns. One run
+  in maze_b and one in maze_c time out. In two successful runs a robot turned back just
+  before a hazard tile without the floor sensors confirming it, so that hazard was never
+  reported (it was not entered either).
 - **Level 4 breaks the wall following:** IR noise of 20 % and compass noise of 0.1 rad
   make the robot lose the wall and touch it. No run finishes.
-- **Odometry is not what breaks:** the final odometry error stays at 4–8 cm at every
+- **Odometry is not what breaks:** the final odometry error stays at 3–10 cm at every
   level, far below the 30 cm arrival radius. The weak point is the IR and compass noise
   in the wall follower, not the position estimate.
 - **The dip at level 4 in `noise_final_error.png` is not better odometry:** those runs fail
@@ -392,15 +402,15 @@ T3R, 3 mazes × 3 seeds. The message format is unchanged.
 | Dropped | 0 % (T3R) | 25 % | 50 % | 90 % |
 |---|---|---|---|---|
 | Success (team, of 9) | 9 | 9 | 9 | 9 |
-| Mission time maze_b (s) | 119.5 | 120.6 | 121.6 | 130.1 |
+| Mission time maze_b (s) | 119.5 | 120.2 | 120.9 | 128.7 |
 | Wait timeout fired | 0 | 0 | 0 | 0 |
-| Survivors known by both robots | 100 % | 78–83 % | 53–67 % | 33–42 % |
+| Survivors known by both robots | 100 % | 80–100 % | 53–67 % | 33–42 % |
 
 - **The "half done" stop rule is robust to loss:** the status message, which carries the
   flag, is repeated every second (`STATUS_PERIOD_S`), so even at 90 % loss it arrives
   within a few seconds. The 30 s wait timeout never fired, and mission time grows by at
-  most 9 % (maze_b at 90 %).
-- **Survivor sharing is not:** a survivor message is sent only once. A lost one is never
+  most 8 % (maze_b at 90 %).
+- **Survivor sharing is not:** a survivor message (like a hazard message) is sent only once. A lost one is never
   repeated, so at 90 % loss both robots know only a third of the survivors. The team
   still reports every survivor (each robot reports its own), so the mission succeeds by
   the team definition, but a robot can't rely on its partner's list.
@@ -473,7 +483,7 @@ survivor position error is about 2.4 cm), so every route ends at the true surviv
 
 | Question | Result |
 |---|---|
-| Does the design work? | Yes: 104 of 105 realistic runs and all 105 noise-free runs succeed, with no collisions and no hazard entries |
+| Does the design work? | Yes: 104 of 105 realistic runs and all 105 noise-free runs succeed, with no collisions and no hazard entries; every successful run reports every hazard |
 | H1: second robot, no radio | Search and coverage 41–61 % faster; mission time unchanged; distance doubled |
 | H2: radio "half done" rule | Mission time −46 to −48 %, total distance −49 % |
 | H3: P vs bang-bang | P gap 5–6× steadier (std 0.11 vs 0.58–0.65 cm), 7–12 % faster, never closer than 2.0 cm to a wall |

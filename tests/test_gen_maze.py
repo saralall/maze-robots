@@ -1,15 +1,12 @@
 """Tests for scripts/gen_maze.py (pure Python, no Webots needed)."""
 
 import math
-import sys
 from collections import deque
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import gen_maze
 
 ROOT = Path(__file__).resolve().parent.parent
 

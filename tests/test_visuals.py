@@ -1,12 +1,7 @@
 """Tests for the Webots-free helpers of controllers/supervisor_logger/visuals.py (no Webots needed)."""
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "controllers" / "supervisor_logger"))
-
-import supervisor_config  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-import visuals  # pyright: ignore[reportMissingImports]
+import supervisor_config
+import visuals
 
 
 class FakeSupervisor:

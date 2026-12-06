@@ -6,8 +6,6 @@ Units are SI and part of each name; IR and floor values are raw e-puck readings.
 import math
 from types import ModuleType
 
-ROBOT_IDS = (1, 2)
-
 # Known start poses (x_m, y_m, heading_rad) per layout and robot: the centres of the
 # S (robot 1, entrance A) and < (robot 2, entrance B) cells of worlds/layouts/*.txt.
 # Frame: maze centre at (0, 0), x east, y north, heading 0 = east. Odometry starts here,
@@ -20,9 +18,7 @@ START_POSES = {
 
 # --- run settings (the batch runner overrides these; defaults are for a run from the window)
 RUN_ID = "dev"  # shared with the supervisor's log, so the logs can be joined
-SETUP = "dev"
 SEED = 0  # seeds the extra sensor noise and the radio message loss
-LAYOUT = ""  # empty: the name of the open world file
 # Off: the robot sends nothing, ignores what it receives and drives the full round trip.
 RADIO_ENABLED = True
 ROBOT_2_START_DELAY_S = 0.0  # T7: robot 2 stands still this long (it still senses and logs)
@@ -56,16 +52,15 @@ SETTLE_DISTANCE_M = 0.02  # no new opening accepted this soon after a manoeuvre
 TURNAROUND_MAX_DRIVE_M = 0.25
 # Body radius plus the target gap: after the right turn the robot is about 2 cm from the new wall.
 PASS_DISTANCE_M = 0.07
-PASS_TIMEOUT_S = 10.0
 TURN_GAIN_RAD_S_PER_RAD = 3.0
 TURN_MAX_RAD_S = 2.0
 TURN_MIN_RAD_S = 0.4
 TURN_TOLERANCE_RAD = 0.02
 TURN_CONFIRM_STEPS = 3
-TURN_TIMEOUT_S = 6.0
 BACKOFF_DISTANCE_M = 0.02
 BACKOFF_SPEED_M_S = 0.03
-CROSS_TIMEOUT_S = 20.0
+# Upper limit for every manoeuvre: a 90-degree turn takes at most about 4 s, a crossing about 3 s.
+MANOEUVRE_TIMEOUT_S = 10.0
 
 # --- mission (states.py, scout.py)
 MISSION_TIME_LIMIT_S = 5 * 60.0
@@ -78,27 +73,20 @@ WAIT_PARTNER_TIMEOUT_S = 30.0  # the partner may have failed
 RED_MIN_VALUE = 50  # below it, noise on dark pixels gives large ratios; shadowed survivor reads 71
 # Survivor red is 5-8 times green and blue; walls (74, 63, 60) and the wooden floor are below 2.
 RED_RATIO = 2.0
-SURVIVOR_MIN_AREA_PX = 12
 # K of the model area_px = K / distance_m**2; measured 21.7, 21.0, 21.4, 19.5 at 0.15-0.5 m.
 SURVIVOR_AREA_COEFF_PX_M2 = 21.0
 SURVIVOR_REPORT_DIST_M = 0.15
-# Survivors are at least 0.6 m apart, so a generous radius also absorbs the odometry
-# difference between the two robots.
-SURVIVOR_SAME_RADIUS_M = 0.25
+# Survivors and hazards are at least 0.6 m apart, so a generous radius also absorbs the
+# odometry difference between the two robots.
+SAME_PLACE_RADIUS_M = 0.25
 REPORT_STOP_S = 1.0  # short: maze_c leaves only 10-15 s of the time limit for all stops
 
-# --- devices, radio and log
-EMITTER_NAME = "emitter"
-RECEIVER_NAME = "receiver"
-CAMERA_NAME = "camera"
-# The green body LED; the red ring LEDs could look like a survivor to the partner's camera.
-LED_NAME = "led8"
-RADIO_CHANNEL = 1
+# --- radio and log
 STATUS_PERIOD_S = 1.0  # the partner may miss single packets
 RADIO_DROP_RATE = 0.0  # share of received messages dropped (experiment L25-L90)
 LOG_EVERY_N_STEPS = 5  # plus a row at every state change
 
-# --- extra sensor noise (experiments N1-N4, T*R); 0 = off and no random draw
+# --- extra sensor noise (experiments N1-N4, T*R); 0 = off
 NOISE_ENC_STD_RAD = 0.0  # per wheel and step
 WHEEL_SCALE_ERROR = 0.0  # the right wheel reads this much too long (0.02 = 2 %)
 COMPASS_NOISE_STD_RAD = 0.0

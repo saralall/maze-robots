@@ -40,9 +40,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "controllers" / "scout"))
 
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
-
 import config as scout_config  # the scout's defaults, for the summary columns
+import gen_maze  # found via the sys.path lines above
 
 RESULTS_DIR = ROOT / "results"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")
@@ -233,8 +232,6 @@ SUPERVISOR_LINE = 'controller "supervisor_logger"'
 WEBOTS_FLAGS = ("--batch", "--mode=fast", "--no-rendering", "--minimize", "--stdout", "--stderr")
 FIRST_PORT = 2000  # each parallel Webots needs its own port
 ROBOT_LINE = 'controller "scout"\n'
-# Columns of the scout step log (logger.LOG_COLUMNS), counted from 0.
-TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 10
 
 
 def run_id_for(layout: str, setup: str, seed: int) -> str:
@@ -277,7 +274,7 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
     """Write the temporary world of one run."""
     run_id = run_id_for(layout, setup, seed)
     spec = SETUPS[setup]
-    overrides = [f"RUN_ID={run_id}", f"SETUP={setup}", f"SEED={seed}", f"LAYOUT={layout}", *spec["overrides"]]
+    overrides = [f"RUN_ID={run_id}", f"SEED={seed}", *spec["overrides"]]
     if "delay_per_seed_s" in spec:
         overrides.append(f"ROBOT_2_START_DELAY_S={start_delay_s(setup, seed)}")
     if robot2_fail_s(setup) > 0:
@@ -320,10 +317,10 @@ def last_logged_time(log: Path) -> float:
         return 0.0
 
 
-def last_row(scout_log: Path) -> list[str]:
-    """Return the cells of the last row of a scout log, or [] if there is none yet."""
+def last_row(log: Path) -> list[str]:
+    """Return the cells of the last row of a log, or [] if there is none yet."""
     try:
-        with scout_log.open("rb") as file:
+        with log.open("rb") as file:
             file.seek(0, os.SEEK_END)
             file.seek(max(file.tell() - 400, 0))
             last = file.read().decode("utf-8", errors="ignore").splitlines()[-1]
@@ -334,20 +331,20 @@ def last_row(scout_log: Path) -> list[str]:
 
 def last_state(scout_log: Path) -> str:
     """Return the state in the last row of a scout log, or "" if there is none yet."""
-    row = last_row(scout_log)
-    return row[STATE_COLUMN] if len(row) > STATE_COLUMN else ""
+    rows = read_rows(scout_log)
+    return (rows[-1].get("state") or "") if rows else ""
 
 
-def read_rows(scout_log: Path) -> list[list[str]]:
-    """Return the data rows of a scout log (cells as text), or [] if it is missing."""
+def read_rows(scout_log: Path) -> list[dict[str, str]]:
+    """Return the data rows of a scout log by column name, or [] if it is missing."""
     try:
         with scout_log.open(newline="", encoding="utf-8") as file:
-            return list(csv.reader(file))[1:]  # skip the header row
+            return list(csv.DictReader(file))
     except OSError:
         return []
 
 
-def verdict(robot_rows: list[list[list[str]]], n_survivors: int) -> str:
+def verdict(robot_rows: list[list[dict[str, str]]], n_survivors: int) -> str:
     """Judge one run from the scout logs.
 
     A run passes when every robot is DONE before the time limit (DONE at the limit
@@ -356,18 +353,18 @@ def verdict(robot_rows: list[list[list[str]]], n_survivors: int) -> str:
     logging after DONE until the runner stops Webots.
     """
     for robot, rows in enumerate(robot_rows, start=1):
-        row = next((r for r in rows if len(r) > SURVIVORS_COLUMN and r[STATE_COLUMN] == "DONE"), None)
+        row = next((r for r in rows if r["state"] == "DONE" and r["survivors_found"]), None)
         if row is None:
             # The runner stops Webots once the simulation reaches SIM_SECONDS, sometimes
             # just before the scout logs DONE at the limit; that is the same failure.
-            last_t = float(rows[-1][TIME_COLUMN]) if rows and len(rows[-1]) > TIME_COLUMN else 0.0
+            last_t = float(rows[-1]["t"] or 0.0) if rows else 0.0
             if last_t >= SIM_SECONDS - 1.0:
                 return f"FAIL robot {robot} hit the time limit"
             return f"FAIL robot {robot} not DONE"
-        if float(row[TIME_COLUMN]) >= SIM_SECONDS:
+        if float(row["t"]) >= SIM_SECONDS:
             return f"FAIL robot {robot} hit the time limit"
-        if int(row[SURVIVORS_COLUMN]) < n_survivors:
-            return f"FAIL robot {robot} knows {row[SURVIVORS_COLUMN]}/{n_survivors} survivors"
+        if int(row["survivors_found"]) < n_survivors:
+            return f"FAIL robot {robot} knows {row['survivors_found']}/{n_survivors} survivors"
     return "PASS"
 
 
@@ -378,7 +375,7 @@ def one_run(job: dict) -> dict:
     true_log = RESULTS_DIR / f"true_{run_id}.csv"
     scout_logs = [RESULTS_DIR / f"scout_{run_id}_r{r}.csv" for r in robots]
     finisher_logs = [RESULTS_DIR / f"scout_{run_id}_r{r}.csv" for r in finishers(job["setup"])]
-    for old in [true_log, *scout_logs, *(RESULTS_DIR / f"survivors_{run_id}_r{r}.csv" for r in robots)]:
+    for old in [true_log, *scout_logs, *(RESULTS_DIR / f"reports_{run_id}_r{r}.csv" for r in robots)]:
         old.unlink(missing_ok=True)  # one set of logs per run id, so nothing is mixed
     world_path = build_world(job["layout"], job["setup"], job["seed"], job["project"], job["visuals"])
 

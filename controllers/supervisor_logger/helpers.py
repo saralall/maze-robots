@@ -6,12 +6,8 @@ display only; the robots never get them.
 
 import math
 import random
-import sys
-from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[2] / "scripts"))
-
-import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
+import gen_maze  # found via supervisor_logger.py's sys.path lines
 
 CSV_COLUMNS = ("run_id", "t", "robot", "true_x", "true_y", "true_heading")
 UNKNOWN_STATE = "?"  # shown while no status message has arrived (e.g. radio off)
@@ -70,11 +66,11 @@ def state_word(state: str) -> str:
 
 def message_event(msg: dict, states: dict[int, str], half_done: dict[int, bool]) -> str | None:
     """Overlay line for a radio message, or None if it brings no news. Updates the dicts in place."""
-    # A status arrives every second; only a survivor, a new state or "half done" is news.
+    # A status arrives every second; only a survivor, a hazard, a new state or "half done" is news.
     robot = int(msg["robot"])
-    if msg["type"] == "survivor":
+    if msg["type"] in ("survivor", "hazard"):
         x_m, y_m = msg["pos"]
-        return f"R{robot} survivor ({x_m:.2f}, {y_m:.2f})"
+        return f"R{robot} {msg['type']} ({x_m:.2f}, {y_m:.2f})"
     events = []
     if msg.get("half_done") and not half_done.get(robot, False):
         half_done[robot] = True
