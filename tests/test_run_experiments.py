@@ -35,6 +35,8 @@ def test_failures_name_the_reason() -> None:
     two = [[row("90", "DONE", "3")], [row("90", "DONE", "2")]]
     assert run_experiments.verdict(two, 3).startswith("FAIL robot 2 knows")
     assert run_experiments.verdict([[]], 3) == "FAIL robot 1 not DONE"
+    # Stopped at the limit before the DONE row was logged: same verdict as DONE at the limit.
+    assert run_experiments.verdict([[row("298.8", "EXPLORE", "2")]], 3) == "FAIL robot 1 hit the time limit"
 
 
 def test_start_delay_only_in_t7() -> None:

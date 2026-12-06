@@ -353,6 +353,11 @@ def verdict(robot_rows: list[list[list[str]]], n_survivors: int) -> str:
     for robot, rows in enumerate(robot_rows, start=1):
         row = next((r for r in rows if len(r) > SURVIVORS_COLUMN and r[STATE_COLUMN] == "DONE"), None)
         if row is None:
+            # The runner stops Webots once the simulation reaches SIM_SECONDS, sometimes
+            # just before the scout logs DONE at the limit; that is the same failure.
+            last_t = float(rows[-1][TIME_COLUMN]) if rows and len(rows[-1]) > TIME_COLUMN else 0.0
+            if last_t >= SIM_SECONDS - 1.0:
+                return f"FAIL robot {robot} hit the time limit"
             return f"FAIL robot {robot} not DONE"
         if float(row[TIME_COLUMN]) >= SIM_SECONDS:
             return f"FAIL robot {robot} hit the time limit"

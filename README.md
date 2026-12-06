@@ -363,7 +363,7 @@ uv run python analysis/plots.py                      # results/charts/*.png
 uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
 ```
 
-The experiments that vary one setting of T3 (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`, survivor placement `SV`, start offset `SO`, gain sweeps `K*`/`H*`, radio loss `L*`) and the realistic repeats `T1R`–`T8R` are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
+The experiments that vary one setting of T3 or T3R (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`, survivor placement `SV`, start offset `SO`, gain sweeps `K*`/`H*`, radio loss `L*`) and the realistic repeats `T1R`–`T8R` (the main dataset of the report) are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
 
 The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8 only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
 
