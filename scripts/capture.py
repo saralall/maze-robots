@@ -40,12 +40,14 @@ def capture_robot(out_dir: Path, times: str, top_height_m: float, follow: int, w
 
 def capture_world(text: str, robot: str, worst: bool) -> str:
     """Add the capture robot to a run world and, for the worst-case overlay, hide the supervisor's label."""
+    line = run_experiments.SUPERVISOR_LINE + "\n  controllerArgs [\n"
+    if line not in text:
+        raise ValueError("the world has no supervisor arguments")
+    # A paused simulation never reaches the shots after the finish, so the end-of-run pause is off.
+    supervisor_args = '    "PAUSE_WHEN_DONE=0"\n'
     if worst:
-        line = run_experiments.SUPERVISOR_LINE + "\n  controllerArgs [\n"
-        if line not in text:
-            raise ValueError("the world has no supervisor arguments")
-        text = text.replace(line, f'{line}    "LABEL_Y={OFF_SCREEN_Y}"\n', 1)
-    return text + "\n" + robot
+        supervisor_args += f'    "LABEL_Y={OFF_SCREEN_Y}"\n'
+    return text.replace(line, line + supervisor_args, 1) + "\n" + robot
 
 
 def webots_command(world: Path, screen: str, window: bool) -> list[str]:

@@ -1,6 +1,6 @@
 """Demo visuals drawn by the supervisor: robot trails, a text overlay and "found" markers.
 
-Display only: the trails and the green balls have no boundingObject and are hidden from
+It also pauses the run once every robot has reported DONE by radio. The trails and the green balls have no boundingObject and are hidden from
 both robot cameras, and runs with them give the same robot logs as runs without them.
 Devices: the supervisor's own radio receiver (it gets its own copy of every packet, so
 listening takes nothing away from the robots).
