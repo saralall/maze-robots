@@ -109,6 +109,12 @@ class Visuals:
 
         self.cameras = [c for node in robot_nodes.values() if (c := node.getFromProtoDef("EPUCK_CAMERA")) is not None]
         self.root = supervisor.getRoot().getField("children")
+        # Webots' Reset restarts this controller but keeps the nodes it added, so old
+        # trails and markers are removed first.
+        old_names = [f"TRAIL_{r}" for r in robot_nodes] + [f"FOUND_{i}" for i in range(len(self.survivor_xy))]
+        for name in old_names:
+            while (old := supervisor.getFromDef(name)) is not None:
+                old.remove()
         # Webots warns about a line with fewer than two points, so each trail starts with
         # the start position twice.
         self.trail_points = {robot_id: 2 for robot_id in robot_nodes}
@@ -126,7 +132,7 @@ class Visuals:
                     "coordIndex [ 0 1 ] } castShadows FALSE }"
                 ),
             )
-            trail = self.hide_from_robots(f"TRAIL_{robot_id}")
+            trail = self.hide_from_robots()
             geometry = trail.getField("geometry").getSFNode()
             self.trail_fields[robot_id] = (
                 geometry.getField("coord").getSFNode().getField("point"),
@@ -172,8 +178,9 @@ class Visuals:
                     self.found.add(index)
                     self.mark_found(index)
 
-    def hide_from_robots(self, def_name: str):  # returns a Webots Node
-        node = self.supervisor.getFromDef(def_name)
+    def hide_from_robots(self):  # returns a Webots Node
+        """Hide the node just added (the last child of the root) from both robot cameras."""
+        node = self.root.getMFNode(-1)
         for camera in self.cameras:
             node.setVisibility(camera, False)  # a robot must never see the visuals
         return node
@@ -192,7 +199,7 @@ class Visuals:
                 f"roughness 1 metalness 0 }} geometry Sphere {{ radius {s.FOUND_MARKER_RADIUS_M:.4f} }} }} ] }}"
             ),
         )
-        self.hide_from_robots(f"FOUND_{index}")
+        self.hide_from_robots()
 
     def add_trail_point(self, robot_id: int, position: list[float]) -> None:
         """Append the robot's true position to its trail."""
