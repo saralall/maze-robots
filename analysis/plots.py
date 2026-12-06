@@ -359,8 +359,8 @@ def gain_sweep_chart(rows: list[dict[str, str]], layouts: tuple[str, ...] = ("ma
     One panel per gain; the other gain stays at x1. A point is the mean over all
     seeds of that setting (2-5; more near the pass/fail boundary) with a bar of
     +-1 std, one colour per maze. The label above it is the number of runs that
-    succeeded, because a low spread is worthless if the run fails; red means a
-    run failed.
+    succeeded, because a low spread is worthless if the run fails; a point where
+    a run failed is drawn as an x (in the maze's colour, so the mazes stay apart).
 
     Args:
         rows: Summary rows.
@@ -370,7 +370,7 @@ def gain_sweep_chart(rows: list[dict[str, str]], layouts: tuple[str, ...] = ("ma
 
     fig, axes = plt.subplots(1, 2, figsize=(8.5, 3.8), dpi=150)
     titles = {"K": "P gain on the IR error", "H": "Heading (damping) gain"}
-    offset = 0.18  # x shift between the mazes at one factor
+    offset = 0.24  # x shift between the mazes at one factor, wide enough for the labels
     for ax, prefix in zip(axes, ("K", "H")):
         factors = sorted((*run_experiments.GAIN_FACTORS[prefix], 1.0))
         names = {f: ("T3R" if f == 1.0 else f"{prefix}{round(f * 100):03d}") for f in factors}
@@ -384,9 +384,11 @@ def gain_sweep_chart(rows: list[dict[str, str]], layouts: tuple[str, ...] = ("ma
                 mean = statistics.fmean(gaps)
                 std = statistics.stdev(gaps) if len(gaps) > 1 else 0.0
                 ok = sum(r["success"] == "True" for r in runs)
-                colour = LAYOUT_COLOURS[layout] if ok == len(runs) else "#c0392b"
-                ax.errorbar(k + dx, mean, yerr=std, fmt="o", color=colour, ecolor=TEXT, elinewidth=1, capsize=2,
-                            markersize=4, label=layout if k == len(factors) - 1 else None)
+                colour = LAYOUT_COLOURS[layout]
+                marker = "o" if ok == len(runs) else "x"
+                ax.errorbar(k + dx, mean, yerr=std, fmt=marker, color=colour, ecolor=TEXT, elinewidth=1, capsize=2,
+                            markersize=4 if marker == "o" else 6, markeredgewidth=1.5,
+                            label=layout if k == len(factors) - 1 else None)
                 ax.text(k + dx, mean + std, f"{ok}/{len(runs)}", ha="center", va="bottom", fontsize=5.5,
                         color=colour)
         ax.set_xticks(range(len(factors)), [factor_label(f) for f in factors])
@@ -395,8 +397,9 @@ def gain_sweep_chart(rows: list[dict[str, str]], layouts: tuple[str, ...] = ("ma
         ax.set_ylim(bottom=0)
         ax.margins(y=0.15)  # room for the labels above the highest point
     axes[0].legend(frameon=False, fontsize=8, loc="upper center")
-    fig.suptitle("Wall-gap spread vs controller gains (noise 1 + start offsets, 2-5 seeds per point)\n"
-                 "label = runs succeeded; red = a run failed", fontsize=8, color=MUTED)
+    fig.suptitle("Wall-gap spread vs controller gains (noise 1 + start offsets; 2-3 seeds per point, "
+                 "5 at the damping boundary and at 1×)\nlabel = runs succeeded; x = a run failed",
+                 fontsize=8, color=MUTED)
     fig.tight_layout()
     fig.savefig(CHARTS_DIR / "gain_sweep.png", bbox_inches="tight")
     plt.close(fig)

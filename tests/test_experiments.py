@@ -86,3 +86,15 @@ def test_aggregate_keeps_each_start_delay_apart() -> None:
     rows = [{**base, "robot2_delay_s": "12.0", "time_s": "106"}, {**base, "robot2_delay_s": "6.0", "time_s": "100"}]
     groups = experiments.aggregate(rows)
     assert [(g["robot2_delay_s"], g["time_s_mean"], g["runs"]) for g in groups] == [(6.0, 100.0, 1), (12.0, 106.0, 1)]
+
+
+def test_cut_times_end_at_done_or_mission_end() -> None:
+    """Each robot's log ends at its own DONE, or at the mission end if it never finishes."""
+    cuts, end = experiments.cut_times({1: 86.0, 2: 94.0}, [1, 2])
+    assert end == 94.0 and cuts == {1: 86.0, 2: 94.0}
+    # T8: robot 2 broke down and never finishes; only robot 1 must.
+    cuts, end = experiments.cut_times({1: 214.0, 2: None}, [1])
+    assert end == 214.0 and cuts == {1: 214.0, 2: 214.0}
+    # A failed run (DONE only at the time limit, or never): everything up to 300 s.
+    cuts, end = experiments.cut_times({1: 300.0, 2: None}, [1, 2])
+    assert end == experiments.TIME_LIMIT_S and cuts == {1: 300.0, 2: experiments.TIME_LIMIT_S}

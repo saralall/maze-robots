@@ -48,6 +48,11 @@ numbers; "Realistic repeats" shows that every conclusion holds with noise.
   - Odometry error.
 
   The true positions come from the supervisor, and only the analysis uses them.
+- **Only the mission counts:** every metric uses the log rows up to each robot's DONE (or
+  up to the mission end, or 300 s, if it never finishes). The robots keep logging after
+  DONE until the runner stops Webots, and that moment varies; cutting the logs makes the
+  same seed give exactly the same numbers (checked: two re-runs with logs of different
+  length gave identical summary rows).
 - **Definitions to state next to the tables:**
   - A run *succeeds* when every robot is DONE before 300 s, every survivor is
     reported and every corridor cell is visited. (The runner's PASS/FAIL line checks
@@ -111,17 +116,17 @@ Charts: `mission_time.png`, `time_all_survivors.png`, `time_full_coverage.png`, 
 
 | Maze | Mode | Mission time (s) | Gap mean (cm) | Gap std (cm) | Closest to a wall (cm) |
 |---|---|---|---|---|---|
-| maze_a | P (T3) | 94.1 | 2.44 | 0.11 | 2.14 |
-| maze_a | bang-bang (T4) | 104.8 | 2.25 | 0.53 | 0.74 |
+| maze_a | P (T3) | 94.1 | 2.45 | 0.10 | 2.14 |
+| maze_a | bang-bang (T4) | 104.8 | 2.22 | 0.55 | 0.74 |
 | maze_b | P (T3) | 118.9 | 2.45 | 0.10 | 2.13 |
-| maze_b | bang-bang (T4) | 126.3 | 2.21 | 0.53 | 0.73 |
-| maze_c | P (T3) | 129.2 | 2.44 | 0.12 | 2.13 |
-| maze_c | bang-bang (T4) | 140.3 | 2.13 | 0.62 | 0.69 |
+| maze_b | bang-bang (T4) | 126.3 | 2.19 | 0.56 | 0.73 |
+| maze_c | P (T3) | 129.2 | 2.45 | 0.12 | 2.13 |
+| maze_c | bang-bang (T4) | 140.3 | 2.07 | 0.66 | 0.69 |
 
 Chart: `wall_gap.png`.
 
 - **Steadier gap:** P control (really PD: the compass heading error adds damping) keeps
-  the gap 5 times steadier than bang-bang (std 0.11 cm vs 0.53–0.62 cm).
+  the gap about 5 times steadier than bang-bang (std 0.10–0.12 cm vs 0.55–0.66 cm).
 - **Never close to a wall:** P control never comes closer than 2.1 cm to a wall, while
   bang-bang swings to 0.7 cm. Neither mode touched a wall.
 - **Faster:** P control finishes 6–12 % sooner. Bang-bang zig-zags, which costs time:
@@ -208,7 +213,7 @@ chose with run-to-run spread). `staggered_start.png` shows it against the delay.
 Chart: `pose_error.png` (error over time) and `trajectory_maze_*.png` (estimated vs true path).
 
 - **Size of the error:**
-  - Mean odometry error over the 90 runs of T1–T7: 2.1–2.9 cm. Largest error in any run: 5.1 cm.
+  - Mean odometry error over the 90 runs of T1–T7: 2.3–2.8 cm. Largest error in any run: 5.1 cm.
   - The arrival check uses a radius of 30 cm and the next dead end is ≥ 60 cm away, so
     the margin is about 6 times the worst error. The coloured-panel fallback (SPEC §6)
     is not needed.
@@ -284,7 +289,7 @@ Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
 |---|---|---|---|---|---|---|
 | Success (all mazes) | 6/6 | 15/15 | 6/6 | 6/6 | 0/6 | 0/6 |
 | Mission time maze_c (s) | 156.4 | 129.2 | 112.7 | 102.9 | – | – |
-| Gap std maze_c (cm) | 0.10 | 0.12 | 0.11 | 0.15 | 0.97 | 0.97 |
+| Gap std maze_c (cm) | 0.09 | 0.12 | 0.12 | 0.15 | 0.97 | 0.97 |
 | Closest wall maze_c (cm) | 2.21 | 2.13 | 2.07 | 1.96 | 2.02 | 2.02 |
 
 - **Faster works up to 0.12 m/s:** mission time drops by 20–23 % from 0.08 to 0.12 m/s.
@@ -303,8 +308,8 @@ Charts: `speed_time.png`, `speed_gap_std.png`, `speed_clearance.png`.
 Charts: `setpoint_gap.png`, `gain_gap_std.png`.
 
 - **The setpoint sets the gap:** a right IR target of 95 / 110 / 125 gives a mean gap of
-  2.7 / 2.4 / 2.2 cm. Both ends make the gap less steady (std about 0.2 cm instead of
-  0.11), and 125 brings the robot to 1.8 cm from a wall. Mission time doesn't change
+  2.8 / 2.45 / 2.2 cm. Both ends make the gap less steady (std 0.17–0.21 cm instead of
+  0.10–0.12), and 125 brings the robot to 1.8 cm from a wall. Mission time doesn't change
   (within 0.1 s), so 110 is a good choice.
 - **The P gain hardly matters between half and double:** the gap std changes by at most
   0.02 cm. The full sweep below (0× to 8×) and the damping sweep show why.
@@ -319,23 +324,23 @@ that succeeded:
 | Factor | 0× | 0.1× | 0.25× | 0.5× | 1× (T3R) | 2× | 4× | 8× |
 |---|---|---|---|---|---|---|---|---|
 | P gain: success | 5/5 | – | 5/5 | 5/5 | 10/10 | 5/5 | 5/5 | 5/5 |
-| P gain: gap std | 0.18 / 0.19 | – | 0.12 / 0.14 | 0.11 / 0.11 | 0.11 / 0.11 | 0.11 / 0.12 | 0.13 / 0.14 | 0.19 / 0.23 |
+| P gain: gap std | 0.19 / 0.20 | – | 0.12 / 0.15 | 0.11 / 0.11 | 0.11 / 0.11 | 0.11 / 0.12 | 0.13 / 0.14 | 0.19 / 0.24 |
 | Damping: success | **0/10** | 10/10 | 4/4 | 5/5 | 10/10 | 5/5 | – | – |
-| Damping: gap std | 0.61 / 0.68 | 0.35 / 0.43 | 0.29 / 0.32 | 0.15 / 0.17 | 0.11 / 0.11 | 0.16 / 0.17 | – | – |
+| Damping: gap std | 0.60 / 0.68 | 0.36 / 0.45 | 0.31 / 0.34 | 0.16 / 0.18 | 0.11 / 0.11 | 0.16 / 0.17 | – | – |
 
 - **Without damping the wall following fails, every time:** with the compass heading gain
   at 0, all 10 runs (5 per maze) fail; the robots lose the wall and cover only 81 %
   (maze_b) and 65 % (maze_c) of the maze.
 - **A little damping is enough:** already at 0.1× every one of 10 runs succeeds. The
   boundary lies between 0× and 0.1×, and it doesn't depend on the seed or the maze. Less
-  damping makes the gap less steady (std 0.35–0.43 cm at 0.1× instead of 0.11), but the
+  damping makes the gap less steady (std 0.36–0.45 cm at 0.1× instead of 0.11), but the
   mission still succeeds in about the same time (119–135 s).
 - **Without the P term it still works:** with the P gain at 0, all 5 runs succeed; the
-  gap is only less steady (std 0.18–0.19 instead of 0.11 cm) and the robot comes to
+  gap is only less steady (std 0.19–0.20 instead of 0.11 cm) and the robot comes to
   1.7–1.8 cm from a wall instead of 2.1 cm.
 - **So the compass damping does most of the work and the P term trims the gap.** The
   heading term keeps the robot parallel to the wall; the IR error then only has to
-  correct a slow drift. Large P gains start to oscillate (8×: std 0.19–0.23 cm, 1.8 cm
+  correct a slow drift. Large P gains start to oscillate (8×: std 0.19–0.24 cm, 1.8 cm
   from a wall) but never fail up to 8×. The default (1×) is in the flat optimum (0.5×–2× give
   the same std within 0.01 cm). No collisions in any run.
 - The two mazes agree on every value; maze_c (longer, more turns) has slightly larger
