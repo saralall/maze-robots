@@ -7,14 +7,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "analysis"))
 
 import rescue_map  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
 
-# S and 2 are the entrances; H is a hazard, which blocks like a wall.
+# S and < are the entrances; H is a hazard, which blocks like a wall.
 MAZE = """
 #######
 #S...R#
 #.###.#
 #..H..#
 #.#####
-#....2#
+#....<#
 #######
 """
 
@@ -43,6 +43,6 @@ def test_unreachable_goal_gives_none() -> None:
 
 
 def test_best_route_uses_the_nearer_entrance() -> None:
-    """(5, 4) is one step from entrance 2 at (5, 5) and far from S."""
+    """(5, 4) is one step from entrance B at (5, 5) and far from S."""
     route = rescue_map.best_route(_layout(), [(1, 1), (5, 5)], (5, 4))
     assert route == [(5, 5), (5, 4)]

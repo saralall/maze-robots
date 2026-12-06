@@ -1,4 +1,4 @@
-"""Charts of the scout experiments for the report (SPEC §11, "Planned charts").
+"""Charts of the scout experiments for the report.
 
 Purpose: reads results/summary.csv (from analysis/experiments.py) and a few raw
 run logs, and writes PNG charts to results/charts/:
@@ -98,20 +98,7 @@ def grouped_bars(
     setups: tuple[str, ...] = SETUPS,
     values_on_bars: bool = False,
 ) -> None:
-    """Draw one grouped bar chart: layouts on the x axis, one bar per setup.
-
-    Args:
-        rows: Summary rows (strings, as read from summary.csv).
-        metric: Column to plot; blank cells (e.g. a run that did not finish) are skipped.
-        title: Chart title.
-        ylabel: Y axis label with unit.
-        filename: PNG name inside results/charts/.
-        limit: Optional horizontal reference line (e.g. the 300 s time limit).
-        setups: Setups to draw, one bar each; a realistic setup ("T3R") takes the
-            colour and label of its base setup ("T3").
-        values_on_bars: Print each mean above its bar, so the chart can be
-            read without a table.
-    """
+    """Draw one grouped bar chart: layouts on the x axis, one bar per setup."""
     fig, ax = plt.subplots(figsize=(7, 3.8), dpi=150)
     width = 0.8 / len(setups)
     for i, setup in enumerate(setups):
@@ -164,13 +151,7 @@ def grouped_bars(
 
 
 def wall_gap_chart(rows: list[dict[str, str]], pair: tuple[str, str] = ("T3R", "T4R")) -> None:
-    """Mean and standard deviation of the hugging gap, P vs bang-bang, per layout.
-
-    Args:
-        rows: Summary rows.
-        pair: The P setup and the bang-bang setup; by default the main dataset
-            (T3R, T4R: noise level 1 + start offsets).
-    """
+    """Mean and standard deviation of the hugging gap, P vs bang-bang, per layout."""
     fig, axes = plt.subplots(1, 2, figsize=(8, 3.4), dpi=150)
     for ax, metric, title in (
         (axes[0], "gap_mean_cm", "Mean right-wall gap"),
@@ -195,13 +176,7 @@ def wall_gap_chart(rows: list[dict[str, str]], pair: tuple[str, str] = ("T3R", "
 
 
 def staggered_start_chart(rows: list[dict[str, str]], base: str = "T3R", staggered: str = "T7R") -> None:
-    """Mission time against robot 2's start delay, one line per layout.
-
-    Args:
-        rows: Summary rows.
-        base: Setup at delay 0 (the mean of its seeds is the point at 0 s).
-        staggered: Setup with one start delay per seed (6 s x seed).
-    """
+    """Mission time against robot 2's start delay, one line per layout."""
     fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
     for layout in LAYOUTS:
         runs = [r for r in rows if r["layout"] == layout and r["time_s"]]
@@ -257,10 +232,6 @@ def mark_north_and_entrances(ax: Axes, layout) -> None:
 
     The plans are drawn north up and east right, like the layout files and the
     start view of the simulation, so the report figures and the demo agree.
-
-    Args:
-        ax: The axes with the maze drawn in metres.
-        layout: The maze (gen_maze.Layout).
     """
     gm = experiments.gen_maze
     for i, (row, col, _) in enumerate(gm.start_cells(layout)):
@@ -343,18 +314,6 @@ def sweep_chart(
     included. A point is the mean over the runs with that setting; success is
     counted as 1 and failure as 0, and an empty metric (e.g. no mission time
     because the run failed) is left out of the mean.
-
-    Args:
-        rows: Summary rows.
-        prefix: Setup name prefix of the sweep, e.g. "V" (plus T3).
-        x_column: Summary column of the varied setting, e.g. "cruise_speed_m_s".
-        metric: Summary column to plot, or "success".
-        title: Chart title.
-        xlabel: x axis label.
-        ylabel: y axis label.
-        filename: PNG name in results/charts/.
-        fail_y: If given, a setting where no run has a value (e.g. no run finished)
-            is marked with an x at this height instead of being left out silently.
     """
     fig, ax = plt.subplots(figsize=(7, 3.6), dpi=150)
     failed: set[float] = set()
@@ -398,9 +357,6 @@ def odometry_charts(layout: str = "maze_c") -> None:
     level. The heading comes from the compass, so it does not drift; position errors
     from systematic causes (wheel scale, compass bias) grow with the displacement
     from the start, random ones roughly with the square root of the distance driven.
-
-    Args:
-        layout: The maze to use; maze_c has the longest routes.
     """
     figures = {key: plt.subplots(figsize=(7, 3.6), dpi=150) for key in ("displacement", "driven")}
     for level, setup in enumerate(("T3", "N1", "N2", "N3", "N4")):
@@ -450,10 +406,6 @@ def gain_sweep_chart(rows: list[dict[str, str]], layouts: tuple[str, ...] = ("ma
     +-1 std, one colour per maze. The label above it is the number of runs that
     succeeded, because a low spread is worthless if the run fails; a point where
     a run failed is drawn as an x (in the maze's colour, so the mazes stay apart).
-
-    Args:
-        rows: Summary rows.
-        layouts: The mazes of the sweep, drawn side by side at each factor.
     """
     import run_experiments  # pyright: ignore[reportMissingImports]  # on sys.path through experiments
 
@@ -511,13 +463,6 @@ def survivors_known_by_both(run_id: str, n_survivors: int) -> float:
 
     Each robot's last log row gives survivors_found: the survivors it saw plus
     those it received by radio. The smaller of the two counts is what both know.
-
-    Args:
-        run_id: Run id, e.g. "maze_a-L50-02".
-        n_survivors: Number of survivors in the maze.
-
-    Returns:
-        The share known by both robots, or 0 if a log is missing.
     """
     counts = []
     for robot in (1, 2):
@@ -537,9 +482,6 @@ def radio_loss_chart(rows: list[dict[str, str]]) -> None:
     the end. A survivor message is sent once, while the status message repeats
     every STATUS_PERIOD_S, so loss hits the shared survivor list first. The title
     says in how many runs the wait timeout at the other entrance fired.
-
-    Args:
-        rows: Summary rows.
     """
     sys.path.insert(0, str(ROOT / "controllers" / "scout"))
     import config as scout_config  # pyright: ignore[reportMissingImports]  # the timeout value

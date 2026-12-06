@@ -7,7 +7,7 @@ is a breadth-first search (BFS) over the layout grid, where walls and hazard
 tiles are blocked. BFS visits cells in order of their distance from the start,
 so the first time it reaches the goal it has found a shortest route.
 
-This is offline analysis only: the robots themselves build no map (SPEC §7).
+This is offline analysis only: the robots themselves build no map.
 Input: the layout files and results/survivors_<run_id>_r<id>.csv of one run
 (default: the T3 seed 1 run of each maze). Output: results/charts/rescue_map_<maze>.png.
 Devices used: none.
@@ -39,16 +39,7 @@ STEPS = ((-1, 0), (0, 1), (1, 0), (0, -1))
 
 
 def shortest_route(layout: "gen_maze.Layout", start: Cell, goal: Cell) -> list[Cell] | None:
-    """Find a shortest route between two cells with breadth-first search.
-
-    Args:
-        layout: The maze; walls and hazard tiles can't be entered.
-        start: Start cell (row, col).
-        goal: Goal cell (row, col).
-
-    Returns:
-        The cells from start to goal (both included), or None if the goal can't be reached.
-    """
+    """Find a shortest route between two cells with breadth-first search."""
     blocked = (gen_maze.WALL_CHAR, gen_maze.HAZARD_CHAR)
     came_from: dict[Cell, Cell | None] = {start: None}
     queue = deque([start])
@@ -87,13 +78,7 @@ def reported_survivors(run_id: str) -> list[tuple[float, float]]:
 
 
 def draw(layout_name: str, run_id: str, out_path: Path) -> None:
-    """Draw the rescue map of one maze from one run's survivor reports.
-
-    Args:
-        layout_name: e.g. "maze_a".
-        run_id: The run whose reports are used, e.g. "maze_a-T3-01".
-        out_path: PNG file to write.
-    """
+    """Draw the rescue map of one maze from one run's survivor reports."""
     layout = experiments.load_maze_layout(layout_name)
     entrances = [(r, c) for r, c, _ in gen_maze.start_cells(layout)]
     half = layout.cell_size_m / 2

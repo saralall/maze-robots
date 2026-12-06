@@ -1,56 +1,27 @@
-"""Run the scout experiments (SPEC §11) headless in Webots and collect their logs.
+"""Run the scout experiments headless in Webots and collect their logs.
 
-Purpose: the experiments need many identical runs: every setup on every final maze
-with several seeds. For each run this script writes a temporary copy of the maze
-world in which both robots run the "scout" controller with the run's settings and
-the supervisor gets the shared run id. Then it runs Webots in fast mode until both
-scouts are DONE or the supervisor's log reaches the time limit. The files in
-worlds/ are never touched.
+For each run it writes a temporary copy of the maze world with the run's settings as
+controller arguments, runs Webots in fast mode until the scouts are DONE or the time
+limit is logged, and prints PASS/FAIL. The files in worlds/ are never touched.
 
-Setups (SPEC §11):
-    T1  one robot (robot 2 is taken out of the world), no radio: the baseline.
-    T2  two robots, no radio: each drives the full round trip.
-    T3  two robots with radio: the "half done" stop rule and shared survivors.
-    T4  as T3 but with bang-bang wall following instead of P (compare with T3).
-    T6  robot 1 alone with radio on: the partner has failed. Robot 1 waits at B
-        until the timeout, then drives back (what does cooperation cost then?).
-    T7  as T3, but robot 2 starts late: 6 s x seed (6, 12, ..., 30 s), so the
-        five seeds give five different start delays.
-    T8  as T3, but robot 2 breaks down at 40 s: it stops and goes silent. Robot 1
-        waits at B until the timeout and then drives robot 2's half too. Only
-        robot 1 has to finish.
-T5 (odometry vs true position) needs no runs of its own: every run logs both.
+Setups (verification of the design):
+    T1  robot 1 alone, no radio            T2  two robots, no radio
+    T3  two robots with radio              T4  as T3 with bang-bang instead of P
+    T6  robot 1 alone with radio (partner failed: it waits at B until the timeout)
+    T7  as T3, robot 2 starts 6 s x seed late
+    T8  as T3, robot 2 breaks down at 40 s (only robot 1 must finish)
+    T1R..T8R  the same with noise level 1 and start offsets (the main dataset)
+Experiments (one setting of T3 or T3R varied; a failure is a result, "FAIL (allowed)"):
+    V06..V16  cruise speed 0.06..0.16 m/s       W095, W125  right-wall setpoint
+    G05, G20  P gain x0.5 / x2                   N1..N4      extra sensor noise levels
+    SV        survivors moved sideways           SO          start offsets
+    K000..K800 P gain x0..x8 on T3R              H000..H200  damping gain x0..x2 on T3R
+    L25..L90  share of radio messages lost, on T3R
+T5 (odometry vs true position) needs no runs: every run logs both.
 
-These setups verify the design. The "exploratory" experiments below vary one
-thing of T3 at a time; a failure there is a result, not a bug, so the runner
-prints "FAIL (allowed)" and it does not change the exit code:
-    V06..V16    cruise speed 0.06..0.16 m/s (T3 is 0.08)
-    W095, W125  right-wall setpoint RIGHT_TARGET_IR 95 / 125 (T3 is 110)
-    G05, G20    P gain x0.5 / x2 (T3 is x1)
-    N1..N4      extra sensor noise, growing levels (NOISE_LEVELS; T3 is level 0)
-    SV          survivors moved sideways in their dead ends, at random per seed
-    SO          robots start shifted (up to 3 cm) and turned (up to 0.1 rad) per seed
-SV and SO are done by the supervisor at t = 0 (supervisor_overrides).
-
-Realistic repeats and the sweeps built on them (noise level 1 + SO start offsets):
-    T1R..T8R    T1-T8 with noise level 1 and start offsets, so the seeds really
-                differ (verification; not in the default --setups)
-    K000..K800  P gain x0 .. x8 on T3R (T3R is x1)
-    H000..H200  compass heading (damping) gain x0 .. x2 on T3R (incl. x0.1, x0.25)
-    L25..L90    25 / 50 / 90 % of received radio messages dropped, on T3R
-Settings equal to T3 (V08, W110, G10, N0) are not run again: T3 is the reference.
-Setup names have no "-", because the run id is split on it.
-
-Run id: <layout>-<setup>-<seed as two digits>, e.g. maze_b-T2-03 (SPEC §8). Each run
-writes results/true_<run_id>.csv (supervisor), results/scout_<run_id>_r<id>.csv and
-results/survivors_<run_id>_r<id>.csv (scouts). After the runs, the analysis
-(analysis/experiments.py) turns them into results/summary.csv.
-
-Devices used: none. It starts Webots as a separate program (it must be on the PATH).
-
+Run id: <layout>-<setup>-<seed:02d>, e.g. maze_b-T2-03 (setup names have no "-").
 Usage:
     uv run python scripts/run_experiments.py --layouts maze_a --setups T3 --seeds 1
-    uv run python scripts/run_experiments.py                     # everything: 3 x 7 x 5 runs
 """
 
 import argparse
@@ -75,7 +46,7 @@ import config as scout_config  # the scout's defaults, for the summary columns
 
 RESULTS_DIR = ROOT / "results"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")
-# Per setup: robot 1 alone or both robots, and the config overrides for the scouts.
+# solo: robot 2 is taken out of the world; overrides: NAME=VALUE settings for the scouts.
 SETUPS = {
     "T1": {"solo": True, "overrides": ["RADIO_ENABLED=0", "MODE=p"]},
     "T2": {"solo": False, "overrides": ["RADIO_ENABLED=0", "MODE=p"]},
@@ -86,10 +57,8 @@ SETUPS = {
     "T8": {"solo": False, "overrides": ["RADIO_ENABLED=1", "MODE=p"], "robot_2_fail_at_s": 40.0},
 }
 T3_OVERRIDES = SETUPS["T3"]["overrides"]
-# Extra sensor noise per level (names from controllers/scout/config.py). Each level
-# roughly doubles the last. Encoder noise is per 32 ms step, in which a wheel turns
-# about 0.12 rad at 0.08 m/s; the systematic errors (wheel scale, compass bias) are
-# what odometry can't average out.
+# Extra sensor noise per level; each level roughly doubles the last. Encoder noise is
+# per 32 ms step, in which a wheel turns about 0.12 rad at 0.08 m/s.
 NOISE_LEVELS = {
     1: {
         "NOISE_ENC_STD_RAD": 0.002,
@@ -158,9 +127,8 @@ for _level, _noise in NOISE_LEVELS.items():
         "exploratory": True,
         "noise_level": _level,
     }
-# Realistic repeats of T1-T8: noise level 1 plus the SO start offsets. Without them
-# the seeds change almost nothing (T3 spread < 0.1 s), so "5 runs" would really be
-# one run repeated; with them every seed is a genuinely different run.
+# Realistic repeats: without noise and start offsets the seeds change almost nothing
+# (T3 spread < 0.1 s), so five runs would be one run repeated.
 NOISY_OVERRIDES = [f"{k}={v}" for k, v in NOISE_LEVELS[1].items()]
 START_OFFSET_OVERRIDES = SETUPS["SO"]["supervisor_overrides"]
 for _name in ("T1", "T2", "T3", "T4", "T6", "T7", "T8"):
@@ -187,9 +155,7 @@ def _variant_of_t3r(extra: list[str]) -> dict:
     }
 
 
-# Gain sweeps on T3R, one gain at a time (the other stays at x1; x1 is T3R itself).
-# K = P gain on the IR error, H = compass heading (damping) gain. The name gives the
-# factor in hundredths: K025 = x0.25.
+# Gain sweeps on T3R, one gain at a time; the name gives the factor in hundredths (K025 = x0.25).
 GAIN_FACTORS = {"K": (0.0, 0.25, 0.5, 2.0, 4.0, 8.0), "H": (0.0, 0.1, 0.25, 0.5, 2.0)}
 GAIN_SETTINGS = {"K": "P_GAIN_M_S_PER_IR", "H": "HEADING_GAIN_M_S_PER_RAD"}
 for _prefix, _factors in GAIN_FACTORS.items():
@@ -198,19 +164,13 @@ for _prefix, _factors in GAIN_FACTORS.items():
         SETUPS[f"{_prefix}{round(_factor * 100):03d}"] = _variant_of_t3r(
             [f"{_name}={getattr(scout_config, _name) * _factor:.6f}"]
         )
-# Radio message loss on T3R: each received message is dropped with this probability
-# (L25 = 25 %). 0 % is T3R itself.
+# Radio message loss on T3R: L25 drops 25 % of the received messages.
 for _percent in (25, 50, 90):
     SETUPS[f"L{_percent}"] = _variant_of_t3r([f"RADIO_DROP_RATE={_percent / 100}"])
-# Memory one parallel run needs: Webots plus the scout and supervisor controllers
-# peaked at about 0.46 GB (maze_c, T3, 2026-12-06); 0.6 GB leaves a margin.
-RUN_MEMORY_GB = 0.6
-# Even headless, every Webots instance connects to an X display to draw its robot
-# cameras. 15 instances on the desktop's display crashed its X server (Xwayland,
-# 2026-12-06); 6 ran 159 runs safely (2026-12-05), so that is the cap there. With
-# --xvfb the batch gets its own virtual display instead: safe for any number, results
-# byte-identical, but the cameras are drawn by the CPU, so it is about 2.5 times
-# slower (15 T3 runs at 6 workers: 86 s on the desktop, 218 s on Xvfb).
+RUN_MEMORY_GB = 0.6  # one run peaked at about 0.46 GB
+# Even headless, every Webots connects to an X display to draw the robot cameras: 15 on
+# the desktop's display crashed it, 6 were safe. --xvfb gives the batch its own display
+# (any number, same results, about 2.5 times slower: the CPU draws the cameras).
 DESKTOP_MAX_WORKERS = 6
 VIRTUAL_SCREEN = "1280x720x24"  # small: no 3D view is drawn, only the robot cameras
 
@@ -222,12 +182,6 @@ def default_workers(own_display: bool) -> int:
     than the available memory holds at RUN_MEMORY_GB per run, and no more than
     DESKTOP_MAX_WORKERS when the runs share the desktop's display. Results don't
     depend on it: Webots steps the simulation, not the wall clock.
-
-    Args:
-        own_display: True if the batch runs on its own virtual display (Xvfb).
-
-    Returns:
-        The number of workers, at least 1.
     """
     workers = (os.cpu_count() or 2) - 1
     try:
@@ -246,10 +200,6 @@ def start_virtual_display() -> subprocess.Popen | None:
 
     The Webots processes started afterwards inherit the environment, so they draw
     their robot cameras there and never touch the desktop's display.
-
-    Returns:
-        The Xvfb process (stop it when the batch is done), or None if Xvfb is not
-        installed or did not start; then the runs use the desktop's display.
     """
     xvfb = shutil.which("Xvfb")
     if xvfb is None:
@@ -276,7 +226,7 @@ def start_virtual_display() -> subprocess.Popen | None:
     return process
 
 
-# The supervisor stops logging at 300 s (SPEC §1); 299 s is the last full sample.
+# The supervisor stops logging at 300 s; 299 s is the last full sample.
 SIM_SECONDS = 299.0
 POLL_INTERVAL_S = 1.0  # how often the logs are checked while Webots runs
 SUPERVISOR_LINE = 'controller "supervisor_logger"'
@@ -288,7 +238,7 @@ TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 10
 
 
 def run_id_for(layout: str, setup: str, seed: int) -> str:
-    """Build the shared run id, e.g. "maze_b-T2-03" (SPEC §8)."""
+    """Build the shared run id, e.g. "maze_b-T2-03"."""
     return f"{layout}-{setup}-{seed:02d}"
 
 
@@ -298,15 +248,7 @@ def start_delay_s(setup: str, seed: int) -> float:
 
 
 def setting(setup: str, name: str) -> float:
-    """Return a scout setting's value in a setup: its override, else the config.py default.
-
-    Args:
-        setup: Setup id, a key of SETUPS.
-        name: Name of a numeric setting in controllers/scout/config.py.
-
-    Returns:
-        The value used in that setup's runs.
-    """
+    """Return a scout setting's value in a setup: its override, else the config.py default."""
     for item in SETUPS[setup]["overrides"]:
         key, value = item.split("=", 1)
         if key == name:
@@ -332,19 +274,7 @@ def finishers(setup: str) -> list[int]:
 
 
 def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool = False) -> Path:
-    """Write the temporary world of one run.
-
-    Args:
-        layout: Maze name, e.g. "maze_a".
-        setup: Setup id, a key of SETUPS.
-        seed: Random seed of the simulation (changes the sensor noise).
-        project: Temporary Webots project folder (its controllers/ links to the real one).
-        visuals: Keep the supervisor's demo visuals on (only to check that they
-            change nothing for the robots).
-
-    Returns:
-        Path of the world file; its name is the run id, so its logs are unique.
-    """
+    """Write the temporary world of one run."""
     run_id = run_id_for(layout, setup, seed)
     spec = SETUPS[setup]
     overrides = [f"RUN_ID={run_id}", f"SETUP={setup}", f"SEED={seed}", f"LAYOUT={layout}", *spec["overrides"]]
@@ -424,13 +354,6 @@ def verdict(robot_rows: list[list[list[str]]], n_survivors: int) -> str:
     means the mission timed out) and knows every survivor of the maze. The time is
     that of the first DONE row, as in analysis/experiments.py: the scout keeps
     logging after DONE until the runner stops Webots.
-
-    Args:
-        robot_rows: The data rows of each robot's scout log (cells as text).
-        n_survivors: Number of survivors in the maze.
-
-    Returns:
-        "PASS", or "FAIL" with the reason.
     """
     for robot, rows in enumerate(robot_rows, start=1):
         row = next((r for r in rows if len(r) > SURVIVORS_COLUMN and r[STATE_COLUMN] == "DONE"), None)
@@ -449,15 +372,7 @@ def verdict(robot_rows: list[list[list[str]]], n_survivors: int) -> str:
 
 
 def one_run(job: dict) -> dict:
-    """Run one simulation until both scouts are DONE or the time limit is logged.
-
-    Args:
-        job: layout, setup, seed, project, port, wall_seconds and visuals.
-
-    Returns:
-        The job plus "run_id", "wall_s" (real seconds), "verdict" (see verdict())
-        and "lines" (the controllers' output).
-    """
+    """Run one simulation until both scouts are DONE or the time limit is logged."""
     run_id = run_id_for(job["layout"], job["setup"], job["seed"])
     robots = [1] if SETUPS[job["setup"]]["solo"] else [1, 2]
     true_log = RESULTS_DIR / f"true_{run_id}.csv"
@@ -500,12 +415,6 @@ def main(argv: list[str]) -> int:
 
     The summary CSV and charts are made afterwards by analysis/experiments.py and
     analysis/plots.py.
-
-    Args:
-        argv: Command line arguments (without the program name).
-
-    Returns:
-        Process exit code: 0 if every run passed or failed as allowed, else 1.
     """
     parser = argparse.ArgumentParser(description="Run the scout experiments headless in Webots.")
     parser.add_argument("--layouts", nargs="+", default=list(LAYOUTS), choices=LAYOUTS)
@@ -550,15 +459,7 @@ def main(argv: list[str]) -> int:
 
 
 def run_jobs(args: argparse.Namespace, workers: int) -> int:
-    """Run every (layout, setup, seed) job of the command line and print one line per run.
-
-    Args:
-        args: The parsed command line of main().
-        workers: Number of Webots instances in parallel.
-
-    Returns:
-        Process exit code: 0 if every run passed or failed as allowed, else 1.
-    """
+    """Run every (layout, setup, seed) job of the command line and print one line per run."""
     with tempfile.TemporaryDirectory(prefix="scout_runs_") as temp:
         project = Path(temp)
         (project / "worlds").mkdir()

@@ -1,4 +1,4 @@
-"""Per-run metrics of the scout experiments and the summary CSV (SPEC §8, §11).
+"""Per-run metrics of the scout experiments and the summary CSV.
 
 Purpose: turns the logs of every experiment run into one summary row per run,
 written to results/summary.csv, and a table of means per layout and setup,
@@ -69,7 +69,7 @@ import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.pa
 import run_experiments  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
 
 RESULTS_DIR = ROOT / "results"
-TIME_LIMIT_S = 300.0  # SPEC §1
+TIME_LIMIT_S = 300.0
 # A reported survivor position within this of a true survivor counts as that survivor.
 # Survivors are at least two cells (0.6 m) apart; reports were within about 0.05 m.
 SURVIVOR_MATCH_M = 0.3
@@ -88,7 +88,7 @@ RAY_STEP_M = 0.002
 MAX_RANGE_M = 0.6
 
 SUMMARY_COLUMNS = (
-    # The SPEC §8 summary columns first, then the extra metrics of §11.
+    # The main columns first, then the extra metrics.
     "run_id",
     "setup",
     "layout",
@@ -196,15 +196,7 @@ def is_aligned(heading_rad: float) -> bool:
 
 
 def first_visits(layout: "gen_maze.Layout", robots: list[list[Pose]]) -> dict[tuple[int, int], float]:
-    """Time each cell was first entered by any robot's centre.
-
-    Args:
-        layout: The maze.
-        robots: Each robot's true poses in time order.
-
-    Returns:
-        {(row, col): first time in seconds} for every cell that was entered.
-    """
+    """Time each cell was first entered by any robot's centre."""
     first: dict[tuple[int, int], float] = {}
     for poses in robots:
         for t, x, y, _ in poses:
@@ -231,13 +223,6 @@ def pose_errors(scout_rows: list[dict[str, str]], true_poses: list[Pose]) -> lis
     position at each scout row's time is interpolated linearly between the two
     true samples around it. (Taking the nearest sample instead would add up to
     0.4 cm of error at 8 cm/s that is not odometry error.)
-
-    Args:
-        scout_rows: Rows of one robot's scout log (t, est_x, est_y).
-        true_poses: The same robot's true poses in time order.
-
-    Returns:
-        (t, error_m) pairs.
     """
     if not true_poses:
         return []
@@ -251,16 +236,7 @@ def pose_errors(scout_rows: list[dict[str, str]], true_poses: list[Pose]) -> lis
 
 
 def true_xy_at(true_poses: list[Pose], t: float, times: list[float] | None = None) -> tuple[float, float]:
-    """True (x, y) in metres at time t, interpolated linearly between the two samples around it.
-
-    Args:
-        true_poses: One robot's true poses in time order (at least one).
-        t: Time in seconds; before the first or after the last sample the end sample is used.
-        times: The poses' times, if the caller already has them (saves time in loops).
-
-    Returns:
-        The interpolated true position.
-    """
+    """True (x, y) in metres at time t, interpolated linearly between the two samples around it."""
     if times is None:
         times = [p[0] for p in true_poses]
     if len(times) == 1:
@@ -276,13 +252,6 @@ def hugging_gaps_m(layout: "gen_maze.Layout", poses: list[Pose]) -> list[float]:
 
     Samples during turns (heading not along a corridor) and next to openings (no
     wall within HUGGING_MAX_GAP_M) are left out, as in the motion tests.
-
-    Args:
-        layout: The maze.
-        poses: One robot's true poses.
-
-    Returns:
-        Gaps in metres.
     """
     gaps = []
     for _, x, y, heading in poses:
@@ -306,16 +275,6 @@ def cut_times(done: dict[int, float | None], finishers: list[int]) -> tuple[dict
     stops them varies from run to run. Rows after the end would make the metrics
     (wall gap, clearance, pose error, distance) differ slightly between two runs of
     the same seed, so every metric uses only the rows up to these times.
-
-    Args:
-        done: Time of each robot's first DONE row in seconds, None if it never finished.
-        finishers: The robots that must reach DONE in this setup.
-
-    Returns:
-        ({robot id: cut time in s}, mission end in s). The mission ends when the last
-        finisher is DONE, or at the time limit if one never is. A robot's log is cut at
-        its own DONE or at the mission end, whichever is first (in T8 the broken-down
-        robot 2 never finishes, so it is cut at the mission end).
     """
     times = [done.get(r) for r in finishers]
     if all(t is not None and t < TIME_LIMIT_S for t in times):
@@ -339,16 +298,7 @@ def wait_time(scout_rows: list[dict[str, str]]) -> float | None:
 def match_survivors(
     reports: list[tuple[float, float, float]], true_positions: list[tuple[float, float]]
 ) -> tuple[dict[int, float], list[float]]:
-    """Match reported survivors to the true survivors.
-
-    Args:
-        reports: (t, x, y) of each own camera report, of all robots.
-        true_positions: (x, y) of each true survivor.
-
-    Returns:
-        {index of true survivor: first report time} and the position error of each
-        matched report, in metres.
-    """
+    """Match reported survivors to the true survivors."""
     first: dict[int, float] = {}
     errors = []
     for t, x, y in reports:
@@ -361,15 +311,7 @@ def match_survivors(
 
 
 def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
-    """Compute the summary row of one run.
-
-    Args:
-        run_id: e.g. "maze_b-T2-03" (layout, setup and seed are read from it).
-        results_dir: Folder with the run's logs.
-
-    Returns:
-        A row keyed by SUMMARY_COLUMNS, or None if the run has no logs.
-    """
+    """Compute the summary row of one run."""
     layout_name, setup, seed = run_id.rsplit("-", 2)
     layout = load_maze_layout(layout_name)
     true_log = results_dir / f"true_{run_id}.csv"
@@ -499,13 +441,6 @@ def aggregate(rows: list[dict]) -> list[dict]:
     The delay is part of the group because T7 gives each run its own start delay:
     a mean over different delays would mix a setting we chose with run-to-run
     spread. In every other setup the delay is 0, so the groups are the setups.
-
-    Args:
-        rows: Summary rows (values as read back from the CSV, i.e. strings).
-
-    Returns:
-        One row per (layout, setup, delay) with run count, success rate and mean/std
-        of the time, distance and error metrics (blank cells are left out of the means).
     """
     metrics = (
         "time_s",
