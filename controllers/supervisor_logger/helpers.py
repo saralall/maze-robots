@@ -55,7 +55,7 @@ def survivor_positions(
 
 
 def start_offset(seed: int, robot_id: int, max_m: float, max_rad: float) -> tuple[float, float, float]:
-    """SO: a random (dx_m, dy_m, dheading_rad) for one robot, each within +-max."""
+    """A random start offset (dx_m, dy_m, dheading_rad) for one robot, each within +-max."""
     rng = random.Random(seed * 10 + robot_id)  # one stream per robot, like the scouts' noise seed
     return rng.uniform(-max_m, max_m), rng.uniform(-max_m, max_m), rng.uniform(-max_rad, max_rad)
 

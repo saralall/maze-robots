@@ -338,7 +338,7 @@ Settings can be changed for one run with `controllerArgs` entries of the form `N
 ### Demo (what the window shows)
 
 - **Visuals are on by default.** The supervisor draws a trail behind each robot (robot 1 blue, robot 2 magenta), shows an overlay at the top left on a light panel (time, each robot's route and state from its radio status in its trail colour, so the overlay is the legend, survivors reported, coverage and the last 2 radio events) and puts a green ball above each survivor once it is reported by radio. Like a base station, it pauses the simulation 1 s after it has heard every robot report DONE by radio (▶ runs on; `PAUSE_WHEN_DONE=0` switches it off). The robots never see any of it: the trails and balls are hidden from their cameras and have no physics. Off: add `"VISUALS=0"` to the supervisor's `controllerArgs` (names from `controllers/supervisor_logger/supervisor_config.py`). Nothing appears in the robots' own logs.
-- **Partner failure (T8) in the window:** add `controllerArgs [ "ROBOT_2_FAIL_AT_S=40" ]` to `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
+- **Partner failure in the window:** add `controllerArgs [ "ROBOT_2_FAIL_AT_S=40" ]` to `ROBOT_2`. At 40 s robot 2 stops and goes silent; robot 1 waits 30 s at B, then drives robot 2's half too.
 - **The robot's camera view:** *Overlays → Camera Devices → camera* (per robot) shows what the survivor detection sees.
 
 ### Screenshots (no window needed)
@@ -358,15 +358,16 @@ uv run python scripts/capture.py --layouts maze_a --times 9 --follow 1   # close
 ### Experiments (headless)
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # T1-T8 on all mazes, about 15 min
+uv run python scripts/run_experiments.py --seeds 5   # T1R-T8R on all mazes (75 runs), about 12 min
+uv run python scripts/run_experiments.py --setups SV --seeds 5   # survivors off the wall
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
 ```
 
-The experiments that vary one setting of T3 or T3R (speed `V*`, wall setpoint `W*`, P gain `G*`, sensor noise `N*`, survivor placement `SV`, start offset `SO`, gain sweeps `K*`/`H*`, radio loss `L*`) and the realistic repeats `T1R`–`T8R` (the main dataset of the report) are not in the default run; name them with `--setups` (commands at the end of `docs/experiments.md`). Their failures print as `FAIL (allowed)`.
+The setups are listed in the docstring of `scripts/run_experiments.py`: `T1R`, `T2R`, `T3R`, `T4R` and `T8R` (with sensor noise level 1 and random start offsets) and `SV` (survivors moved away from the wall, not in the default run; its failures print as `FAIL (allowed)`). `docs/experiments.md` describes the five experiments.
 
-The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8 only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
+The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8R only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
 
 **Parallel runs.** Each headless Webots still connects to the desktop's display to draw the robot cameras. The default is 6 runs in parallel (fewer on small machines); 15 crashed the desktop's X server (Xwayland). `--xvfb` gives the batch its own virtual display instead: it never touches the desktop and allows more workers (`--workers N`), with identical results, but the cameras are then drawn by the CPU and runs are about 2.5 times slower. Smaller runs: `--layouts maze_a --setups T3 --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
 
@@ -379,7 +380,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 ├── analysis/             # Judging runs from the logs: metrics, summary CSVs, charts, rescue map
 ├── controllers/          # Robot programs, one folder per controller
 │   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
-│   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (SV, SO)
+│   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (survivors, start offsets)
 │   ├── capture/          #   Screenshots of the 3D view (used by scripts/capture.py only)
 │   └── check_python/     #   Setup check: Python path + numpy status
 ├── libraries/            # Webots project folder (shared libraries; unused for now)
@@ -391,7 +392,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 │   ├── capture.py        # Screenshots of a run with the demo visuals (virtual screen)
 │   ├── check_env.py      # Smoke-tests every Python package
 │   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
-│   └── run_experiments.py   # Headless scout experiments (T1-T8 and the V/W/G/N/SV/SO experiments)
+│   └── run_experiments.py   # Headless scout experiments (T1R-T8R, SV)
 ├── tests/                # pytest tests of the pure-logic modules
 ├── worlds/               # Webots world files (.wbt), generated; layouts/ has the drawings
 ├── pyproject.toml        # Python version + package list

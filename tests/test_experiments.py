@@ -116,7 +116,7 @@ def test_cut_times_end_at_done_or_mission_end() -> None:
     """Each robot's log ends at its own DONE, or at the mission end if it never finishes."""
     cuts, end = experiments.cut_times({1: 86.0, 2: 94.0}, [1, 2])
     assert end == 94.0 and cuts == {1: 86.0, 2: 94.0}
-    # T8: robot 2 broke down and never finishes; only robot 1 must.
+    # Robot 2 broke down and never finishes; only robot 1 must.
     cuts, end = experiments.cut_times({1: 214.0, 2: None}, [1])
     assert end == 214.0 and cuts == {1: 214.0, 2: 214.0}
     # A failed run (DONE only at the time limit, or never): everything up to 300 s.

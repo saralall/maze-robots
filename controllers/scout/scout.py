@@ -149,7 +149,7 @@ class Scout:
         t_s = self.robot.getTime()
         pose = self.odometry.update(*self.sensors.encoders_rad(), self.sensors.heading_rad())
         if 0.0 < self.fail_at_s <= t_s:
-            # Simulated breakdown (T8): stand still and stay silent, but keep logging.
+            # Simulated breakdown: stand still and stay silent, but keep logging.
             self.set_wheels(0.0, 0.0)
             self.log_step(t_s, pose)
             return

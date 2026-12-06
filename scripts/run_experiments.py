@@ -14,7 +14,7 @@ Odometry vs true position needs no runs of its own: every run logs both.
 
 Run id: <layout>-<setup>-<seed:02d>, e.g. maze_b-T2R-03 (setup names have no "-").
 Usage:
-    uv run python scripts/run_experiments.py --layouts maze_a --setups T3 --seeds 1
+    uv run python scripts/run_experiments.py --layouts maze_a --setups T3R --seeds 1
 """
 
 import argparse
