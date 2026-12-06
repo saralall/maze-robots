@@ -69,8 +69,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "controllers" / "scout"))
 
-import config as scout_config  # the scout's defaults, for the summary columns
 import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
+
+import config as scout_config  # the scout's defaults, for the summary columns
 
 RESULTS_DIR = ROOT / "results"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")
@@ -90,48 +91,100 @@ T3_OVERRIDES = SETUPS["T3"]["overrides"]
 # about 0.12 rad at 0.08 m/s; the systematic errors (wheel scale, compass bias) are
 # what odometry can't average out.
 NOISE_LEVELS = {
-    1: {"NOISE_ENC_STD_RAD": 0.002, "WHEEL_SCALE_ERROR": 0.005, "COMPASS_NOISE_STD_RAD": 0.01,
-        "COMPASS_BIAS_RAD": 0.005, "IR_NOISE_REL": 0.02},
-    2: {"NOISE_ENC_STD_RAD": 0.005, "WHEEL_SCALE_ERROR": 0.01, "COMPASS_NOISE_STD_RAD": 0.02,
-        "COMPASS_BIAS_RAD": 0.01, "IR_NOISE_REL": 0.05},
-    3: {"NOISE_ENC_STD_RAD": 0.01, "WHEEL_SCALE_ERROR": 0.02, "COMPASS_NOISE_STD_RAD": 0.05,
-        "COMPASS_BIAS_RAD": 0.02, "IR_NOISE_REL": 0.1},
-    4: {"NOISE_ENC_STD_RAD": 0.02, "WHEEL_SCALE_ERROR": 0.04, "COMPASS_NOISE_STD_RAD": 0.1,
-        "COMPASS_BIAS_RAD": 0.04, "IR_NOISE_REL": 0.2},
+    1: {
+        "NOISE_ENC_STD_RAD": 0.002,
+        "WHEEL_SCALE_ERROR": 0.005,
+        "COMPASS_NOISE_STD_RAD": 0.01,
+        "COMPASS_BIAS_RAD": 0.005,
+        "IR_NOISE_REL": 0.02,
+    },
+    2: {
+        "NOISE_ENC_STD_RAD": 0.005,
+        "WHEEL_SCALE_ERROR": 0.01,
+        "COMPASS_NOISE_STD_RAD": 0.02,
+        "COMPASS_BIAS_RAD": 0.01,
+        "IR_NOISE_REL": 0.05,
+    },
+    3: {
+        "NOISE_ENC_STD_RAD": 0.01,
+        "WHEEL_SCALE_ERROR": 0.02,
+        "COMPASS_NOISE_STD_RAD": 0.05,
+        "COMPASS_BIAS_RAD": 0.02,
+        "IR_NOISE_REL": 0.1,
+    },
+    4: {
+        "NOISE_ENC_STD_RAD": 0.02,
+        "WHEEL_SCALE_ERROR": 0.04,
+        "COMPASS_NOISE_STD_RAD": 0.1,
+        "COMPASS_BIAS_RAD": 0.04,
+        "IR_NOISE_REL": 0.2,
+    },
 }
 for _speed in (0.06, 0.10, 0.12, 0.14, 0.16):
     SETUPS[f"V{round(_speed * 100):02d}"] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, f"CRUISE_SPEED_M_S={_speed}"], "exploratory": True}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, f"CRUISE_SPEED_M_S={_speed}"],
+        "exploratory": True,
+    }
 for _target in (95, 125):
     SETUPS[f"W{_target:03d}"] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, f"RIGHT_TARGET_IR={_target}.0"], "exploratory": True}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, f"RIGHT_TARGET_IR={_target}.0"],
+        "exploratory": True,
+    }
 for _name, _factor in (("G05", 0.5), ("G20", 2.0)):
     SETUPS[_name] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"], "exploratory": True}
-SETUPS["SV"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True,
-                "supervisor_overrides": ["VARY_SURVIVORS=1"]}
-SETUPS["SO"] = {"solo": False, "overrides": T3_OVERRIDES, "exploratory": True, "start_offsets": True,
-                "supervisor_overrides": ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"]}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, f"P_GAIN_M_S_PER_IR={scout_config.P_GAIN_M_S_PER_IR * _factor:.5f}"],
+        "exploratory": True,
+    }
+SETUPS["SV"] = {
+    "solo": False,
+    "overrides": T3_OVERRIDES,
+    "exploratory": True,
+    "supervisor_overrides": ["VARY_SURVIVORS=1"],
+}
+SETUPS["SO"] = {
+    "solo": False,
+    "overrides": T3_OVERRIDES,
+    "exploratory": True,
+    "start_offsets": True,
+    "supervisor_overrides": ["START_OFFSET_MAX_M=0.03", "START_OFFSET_MAX_RAD=0.1"],
+}
 for _level, _noise in NOISE_LEVELS.items():
     SETUPS[f"N{_level}"] = {
-        "solo": False, "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
-        "exploratory": True, "noise_level": _level}
+        "solo": False,
+        "overrides": [*T3_OVERRIDES, *(f"{k}={v}" for k, v in _noise.items())],
+        "exploratory": True,
+        "noise_level": _level,
+    }
 # Realistic repeats of T1-T8: noise level 1 plus the SO start offsets. Without them
 # the seeds change almost nothing (T3 spread < 0.1 s), so "5 runs" would really be
 # one run repeated; with them every seed is a genuinely different run.
 NOISY_OVERRIDES = [f"{k}={v}" for k, v in NOISE_LEVELS[1].items()]
 START_OFFSET_OVERRIDES = SETUPS["SO"]["supervisor_overrides"]
 for _name in ("T1", "T2", "T3", "T4", "T6", "T7", "T8"):
-    SETUPS[f"{_name}R"] = {**SETUPS[_name], "overrides": [*SETUPS[_name]["overrides"], *NOISY_OVERRIDES],
-                           "supervisor_overrides": START_OFFSET_OVERRIDES, "noise_level": 1, "realistic": True,
-                           "start_offsets": True}
+    SETUPS[f"{_name}R"] = {
+        **SETUPS[_name],
+        "overrides": [*SETUPS[_name]["overrides"], *NOISY_OVERRIDES],
+        "supervisor_overrides": START_OFFSET_OVERRIDES,
+        "noise_level": 1,
+        "realistic": True,
+        "start_offsets": True,
+    }
 T3R_OVERRIDES = SETUPS["T3R"]["overrides"]
 
 
 def _variant_of_t3r(extra: list[str]) -> dict:
     """Return an exploratory setup that is T3R plus the given scout overrides."""
-    return {"solo": False, "overrides": [*T3R_OVERRIDES, *extra], "supervisor_overrides": START_OFFSET_OVERRIDES,
-            "noise_level": 1, "exploratory": True, "start_offsets": True}
+    return {
+        "solo": False,
+        "overrides": [*T3R_OVERRIDES, *extra],
+        "supervisor_overrides": START_OFFSET_OVERRIDES,
+        "noise_level": 1,
+        "exploratory": True,
+        "start_offsets": True,
+    }
 
 
 # Gain sweeps on T3R, one gain at a time (the other stays at x1; x1 is T3R itself).
@@ -143,7 +196,8 @@ for _prefix, _factors in GAIN_FACTORS.items():
     for _factor in _factors:
         _name = GAIN_SETTINGS[_prefix]
         SETUPS[f"{_prefix}{round(_factor * 100):03d}"] = _variant_of_t3r(
-            [f"{_name}={getattr(scout_config, _name) * _factor:.6f}"])
+            [f"{_name}={getattr(scout_config, _name) * _factor:.6f}"]
+        )
 # Radio message loss on T3R: each received message is dropped with this probability
 # (L25 = 25 %). 0 % is T3R itself.
 for _percent in (25, 50, 90):
@@ -202,8 +256,12 @@ def start_virtual_display() -> subprocess.Popen | None:
         return None
     read_fd, write_fd = os.pipe()
     # -displayfd: Xvfb picks a free display number and writes it to the pipe.
-    process = subprocess.Popen([xvfb, "-displayfd", str(write_fd), "-screen", "0", VIRTUAL_SCREEN, "-nolisten", "tcp"],
-                               pass_fds=(write_fd,), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    process = subprocess.Popen(
+        [xvfb, "-displayfd", str(write_fd), "-screen", "0", VIRTUAL_SCREEN, "-nolisten", "tcp"],
+        pass_fds=(write_fd,),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     os.close(write_fd)
     with os.fdopen(read_fd) as pipe:
         number = pipe.readline().strip()
@@ -312,7 +370,12 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
     # Nobody watches
     # a headless run, so its demo visuals are switched off unless asked for.
     # The seed picks the supervisor's scenario variation (SV, SO); unused otherwise.
-    supervisor_args = [f"RUN_ID={run_id}", f"VISUALS={int(visuals)}", f"SEED={seed}", *spec.get("supervisor_overrides", [])]
+    supervisor_args = [
+        f"RUN_ID={run_id}",
+        f"VISUALS={int(visuals)}",
+        f"SEED={seed}",
+        *spec.get("supervisor_overrides", []),
+    ]
     args = "\n    ".join(f'"{a}"' for a in supervisor_args)
     text = text.replace(SUPERVISOR_LINE, f"{SUPERVISOR_LINE}\n  controllerArgs [\n    {args}\n  ]", 1)
     path.write_text(text, encoding="utf-8")
@@ -411,7 +474,10 @@ def one_run(job: dict) -> dict:
     started = time.monotonic()
     process = subprocess.Popen(
         [webots, *WEBOTS_FLAGS, f"--port={job['port']}", str(world_path)],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
     )
     while process.poll() is None:
         all_done = all(last_state(log) == "DONE" for log in finisher_logs)
@@ -444,17 +510,28 @@ def main(argv: list[str]) -> int:
     """
     parser = argparse.ArgumentParser(description="Run the scout experiments headless in Webots.")
     parser.add_argument("--layouts", nargs="+", default=list(LAYOUTS), choices=LAYOUTS)
-    parser.add_argument("--setups", nargs="+",
-                        default=[s for s in SETUPS if kind(s) == "verification" and not SETUPS[s].get("realistic")],
-                        choices=list(SETUPS), help="default: the verification setups T1-T8")
+    parser.add_argument(
+        "--setups",
+        nargs="+",
+        default=[s for s in SETUPS if kind(s) == "verification" and not SETUPS[s].get("realistic")],
+        choices=list(SETUPS),
+        help="default: the verification setups T1-T8",
+    )
     parser.add_argument("--seeds", type=int, default=5, help="runs per setup and layout (seeds 1..N)")
     parser.add_argument("--first-seed", type=int, default=1, help="first seed (to add runs later)")
-    parser.add_argument("--workers", type=int, default=0,
-                        help="Webots instances in parallel (default: CPU cores - 1, limited by free memory; "
-                             f"at most {DESKTOP_MAX_WORKERS} on the desktop's display)")
-    parser.add_argument("--xvfb", action="store_true",
-                        help="run on a private Xvfb display: never touches the desktop, any number of "
-                             "workers, but about 2.5 times slower")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        default=0,
+        help="Webots instances in parallel (default: CPU cores - 1, limited by free memory; "
+        f"at most {DESKTOP_MAX_WORKERS} on the desktop's display)",
+    )
+    parser.add_argument(
+        "--xvfb",
+        action="store_true",
+        help="run on a private Xvfb display: never touches the desktop, any number of "
+        "workers, but about 2.5 times slower",
+    )
     parser.add_argument("--wall-seconds", type=float, default=240.0, help="safety limit in real seconds per run")
     parser.add_argument("--verbose", action="store_true", help="print every run's controller output")
     parser.add_argument("--visuals", action="store_true", help="keep the supervisor's demo visuals on")
@@ -488,8 +565,14 @@ def run_jobs(args: argparse.Namespace, workers: int) -> int:
         (project / "worlds").mkdir()
         (project / "controllers").symlink_to(ROOT / "controllers")
         jobs = [
-            {"layout": layout, "setup": setup, "seed": seed, "project": project, "wall_seconds": args.wall_seconds,
-             "visuals": args.visuals}
+            {
+                "layout": layout,
+                "setup": setup,
+                "seed": seed,
+                "project": project,
+                "wall_seconds": args.wall_seconds,
+                "visuals": args.visuals,
+            }
             for layout in args.layouts
             for setup in args.setups
             for seed in range(args.first_seed, args.first_seed + args.seeds)

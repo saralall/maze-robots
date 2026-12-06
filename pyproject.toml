@@ -42,5 +42,6 @@ pythonpath = ["controllers/scout"]
 testpaths = ["tests"]
 
 [tool.ruff]
+line-length = 120
 # Controller modules import each other by plain name; treat them as first-party.
 src = ["controllers/scout"]

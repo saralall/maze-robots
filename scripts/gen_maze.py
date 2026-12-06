@@ -154,7 +154,13 @@ SECOND_START_CHAR = "2"
 # Second robot start cell facing west; used by the head-on "passing" dev world.
 SECOND_START_WEST_CHAR = "<"
 VALID_CHARS = {
-    WALL_CHAR, FLOOR_CHAR, START_CHAR, SECOND_START_CHAR, SECOND_START_WEST_CHAR, SURVIVOR_CHAR, HAZARD_CHAR,
+    WALL_CHAR,
+    FLOOR_CHAR,
+    START_CHAR,
+    SECOND_START_CHAR,
+    SECOND_START_WEST_CHAR,
+    SURVIVOR_CHAR,
+    HAZARD_CHAR,
 }
 
 # Grid directions as (row step, column step); row 0 is north. Listed counter-clockwise
@@ -663,8 +669,11 @@ def _letter_strokes(
         "A": [(-w / 4, 0.0, leg, s, -leg_slope), (w / 4, 0.0, leg, s, leg_slope), (0.0, -h / 8, 0.6 * w, s, 0.0)],
         "B": [
             (left, 0.0, h, s, upright),
-            (-s / 2, top, w - s, s, 0.0), (-s / 2, 0.0, w - s, s, 0.0), (-s / 2, bottom, w - s, s, 0.0),
-            (right, (half + s) / 2, half, s, upright), (right, -(half + s) / 2, half, s, upright),
+            (-s / 2, top, w - s, s, 0.0),
+            (-s / 2, 0.0, w - s, s, 0.0),
+            (-s / 2, bottom, w - s, s, 0.0),
+            (right, (half + s) / 2, half, s, upright),
+            (right, -(half + s) / 2, half, s, upright),
         ],
     }
     return strokes[letter]
@@ -685,8 +694,10 @@ def _sign_text_bars(text: str) -> list[tuple[float, float, float, float, float]]
     for letter, width_m in zip(text, widths, strict=True):
         center_m = letter_x_m + width_m / 2
         if letter != " ":
-            bars += [(center_m + x_m, up_m, length_m, thick_m, angle_rad)
-                     for x_m, up_m, length_m, thick_m, angle_rad in _letter_strokes(letter)]
+            bars += [
+                (center_m + x_m, up_m, length_m, thick_m, angle_rad)
+                for x_m, up_m, length_m, thick_m, angle_rad in _letter_strokes(letter)
+            ]
         letter_x_m += width_m + LETTER_GAP_M
     return bars
 
@@ -955,7 +966,7 @@ def build_world(layout: Layout, robot_controller: str = ROBOT_CONTROLLER) -> str
     # receiver gets its own copy of a packet, so the robots lose nothing.
     parts.append(
         f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n'
-        f'  children [\n    Receiver {{\n      channel {RADIO_CHANNEL}\n    }}\n  ]\n}}\n'
+        f"  children [\n    Receiver {{\n      channel {RADIO_CHANNEL}\n    }}\n  ]\n}}\n"
     )
     return "\n".join(parts)
 
@@ -974,7 +985,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("layout", help="layout .txt file")
     parser.add_argument("world", help=".wbt file to write")
     parser.add_argument(
-        "--cell-size", type=float, default=CELL_SIZE_M, metavar="METRES",
+        "--cell-size",
+        type=float,
+        default=CELL_SIZE_M,
+        metavar="METRES",
         help=f"cell (= corridor) width in metres; default {CELL_SIZE_M}",
     )
     args = parser.parse_args(argv)

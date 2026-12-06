@@ -89,12 +89,38 @@ MAX_RANGE_M = 0.6
 
 SUMMARY_COLUMNS = (
     # The SPEC §8 summary columns first, then the extra metrics of §11.
-    "run_id", "setup", "layout", "success", "time_s", "survivors_found", "distance_total_m",
-    "collisions", "hazard_entries", "mean_pose_error_m",
-    "seed", "n_robots", "n_survivors", "time_all_survivors_s", "time_full_coverage_s", "coverage_pct",
-    "survivor_pos_error_m", "max_pose_error_m", "final_pose_error_m", "min_clearance_cm",
-    "gap_mean_cm", "gap_std_cm", "robot2_delay_s", "wait_partner_s", "robot2_fail_s",
-    "kind", "cruise_speed_m_s", "right_target_ir", "p_gain", "noise_level", "heading_gain", "radio_drop_rate",
+    "run_id",
+    "setup",
+    "layout",
+    "success",
+    "time_s",
+    "survivors_found",
+    "distance_total_m",
+    "collisions",
+    "hazard_entries",
+    "mean_pose_error_m",
+    "seed",
+    "n_robots",
+    "n_survivors",
+    "time_all_survivors_s",
+    "time_full_coverage_s",
+    "coverage_pct",
+    "survivor_pos_error_m",
+    "max_pose_error_m",
+    "final_pose_error_m",
+    "min_clearance_cm",
+    "gap_mean_cm",
+    "gap_std_cm",
+    "robot2_delay_s",
+    "wait_partner_s",
+    "robot2_fail_s",
+    "kind",
+    "cruise_speed_m_s",
+    "right_target_ir",
+    "p_gain",
+    "noise_level",
+    "heading_gain",
+    "radio_drop_rate",
     "start_offsets",
 )
 
@@ -384,7 +410,9 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
 
     # Coverage.
     drivable = {
-        (r, c) for r, row in enumerate(layout.rows) for c, ch in enumerate(row)
+        (r, c)
+        for r, row in enumerate(layout.rows)
+        for c, ch in enumerate(row)
         if ch not in (gen_maze.WALL_CHAR, gen_maze.HAZARD_CHAR)
     }
     visits = first_visits(layout, list(true.values()))
@@ -479,17 +507,32 @@ def aggregate(rows: list[dict]) -> list[dict]:
         One row per (layout, setup, delay) with run count, success rate and mean/std
         of the time, distance and error metrics (blank cells are left out of the means).
     """
-    metrics = ("time_s", "time_all_survivors_s", "time_full_coverage_s", "distance_total_m",
-               "mean_pose_error_m", "final_pose_error_m", "survivor_pos_error_m", "min_clearance_cm",
-               "gap_mean_cm", "gap_std_cm", "wait_partner_s")
+    metrics = (
+        "time_s",
+        "time_all_survivors_s",
+        "time_full_coverage_s",
+        "distance_total_m",
+        "mean_pose_error_m",
+        "final_pose_error_m",
+        "survivor_pos_error_m",
+        "min_clearance_cm",
+        "gap_mean_cm",
+        "gap_std_cm",
+        "wait_partner_s",
+    )
     out = []
     for key in sorted({(r["layout"], r["setup"], float(r["robot2_delay_s"])) for r in rows}):
         group = [r for r in rows if (r["layout"], r["setup"], float(r["robot2_delay_s"])) == key]
-        row: dict = {"layout": key[0], "setup": key[1], "kind": group[0].get("kind", ""), "robot2_delay_s": key[2],
-                     "runs": len(group),
-                     "success_rate": round(sum(str(r["success"]) == "True" for r in group) / len(group), 3),
-                     "collisions": sum(int(r["collisions"]) for r in group),
-                     "hazard_entries": sum(int(r["hazard_entries"]) for r in group)}
+        row: dict = {
+            "layout": key[0],
+            "setup": key[1],
+            "kind": group[0].get("kind", ""),
+            "robot2_delay_s": key[2],
+            "runs": len(group),
+            "success_rate": round(sum(str(r["success"]) == "True" for r in group) / len(group), 3),
+            "collisions": sum(int(r["collisions"]) for r in group),
+            "hazard_entries": sum(int(r["hazard_entries"]) for r in group),
+        }
         for metric in metrics:
             values = [float(r[metric]) for r in group if r[metric] != ""]
             row[f"{metric}_mean"] = mean_or_blank(values)
@@ -508,7 +551,7 @@ def write_csv(path: Path, rows: list[dict], columns: tuple[str, ...] | list[str]
 
 def main() -> int:
     """Summarise every run found in results/ and write the two summary CSVs."""
-    run_ids = sorted(p.name[len("true_"):-len(".csv")] for p in RESULTS_DIR.glob("true_maze_?-*-??.csv"))
+    run_ids = sorted(p.name[len("true_") : -len(".csv")] for p in RESULTS_DIR.glob("true_maze_?-*-??.csv"))
     rows = [row for run_id in run_ids if (row := summarize_run(run_id)) is not None]
     if not rows:
         print("no experiment runs found in results/")

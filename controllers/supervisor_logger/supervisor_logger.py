@@ -17,10 +17,11 @@ sys.path.append(str(ROOT / "controllers" / "scout"))  # for the scout's NAME=VAL
 
 import gen_maze  # pyright: ignore[reportMissingImports]  # found via sys.path
 import supervisor_config
-from config import apply_overrides  # pyright: ignore[reportMissingImports]  # found via sys.path
 from controller import Supervisor  # pyright: ignore[reportMissingImports]
 from helpers import CSV_COLUMNS, heading_from_matrix, make_row, next_log_time, start_offset, survivor_positions
 from visuals import Visuals, layout_file
+
+from config import apply_overrides  # pyright: ignore[reportMissingImports]  # found via sys.path
 
 LOG_PERIOD_S = 0.1  # fine enough to see drift and turns; every step would make huge files
 RUN_TIME_LIMIT_S = 300.0  # logging stops here, so a run left open can't fill the disk

@@ -7,7 +7,6 @@ the sign of the steering, the three events (opening, wall ahead, hazard) and the
 import importlib.util
 import math
 import sys
-
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "controllers" / "scout"))
 
 import motion as wallfollow  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-from motion import Sensors, FollowerState, WallFollower  # pyright: ignore[reportMissingImports]
+from motion import FollowerState, Sensors, WallFollower  # pyright: ignore[reportMissingImports]
 
 NOTHING = 67.0  # IR reading with nothing in range
 FLOOR, HAZARD = 770.0, 390.0  # floor sensor readings
@@ -46,8 +45,15 @@ class Rig:
         self.travelled = 0.0
         self.last = (0.0, 0.0)
 
-    def step(self, right: float = NOTHING, left: float = NOTHING, front: float = NOTHING,
-             floor: float = FLOOR, heading: float | None = None, advance: float = 0.0) -> tuple[float, float]:
+    def step(
+        self,
+        right: float = NOTHING,
+        left: float = NOTHING,
+        front: float = NOTHING,
+        floor: float = FLOOR,
+        heading: float | None = None,
+        advance: float = 0.0,
+    ) -> tuple[float, float]:
         """Run one step.
 
         Args:
@@ -313,5 +319,3 @@ def test_config_thresholds_separate_the_measured_readings() -> None:
     assert 67 < cfg.RIGHT_LOST_IR and cfg.WALL_SEEN_IR > cfg.RIGHT_LOST_IR
     assert cfg.MODE in ("bang_bang", "p")
     assert cfg.CRUISE_SPEED_M_S / wallfollow.WHEEL_RADIUS_M < wallfollow.MAX_WHEEL_SPEED_RAD_S
-
-

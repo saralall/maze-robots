@@ -106,14 +106,26 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
                 ax.add_patch(Rectangle((cx - half, cy - half), 2 * half, 2 * half, color=colour, linewidth=0))
     plots.mark_north_and_entrances(ax, layout)
     for i, cell in enumerate(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)):
-        ax.plot(*gen_maze.survivor_position_m(layout, *cell), "o", color="#d62728", markersize=7,
-                markerfacecolor="none", label="true survivor" if i == 0 else None)
+        ax.plot(
+            *gen_maze.survivor_position_m(layout, *cell),
+            "o",
+            color="#d62728",
+            markersize=7,
+            markerfacecolor="none",
+            label="true survivor" if i == 0 else None,
+        )
     for i, (x_m, y_m) in enumerate(reported_survivors(run_id)):
         route = best_route(layout, entrances, experiments.gen_maze.cell_of(layout, x_m, y_m))
         if route is not None:
             xy = [gen_maze.cell_center_m(layout, *cell) for cell in route]
-            ax.plot([p[0] for p in xy], [p[1] for p in xy], color="#2a78d6", linewidth=1.5, alpha=0.8,
-                    label="shortest route" if i == 0 else None)
+            ax.plot(
+                [p[0] for p in xy],
+                [p[1] for p in xy],
+                color="#2a78d6",
+                linewidth=1.5,
+                alpha=0.8,
+                label="shortest route" if i == 0 else None,
+            )
             ax.text(x_m, y_m + 0.06, f"{len(route) - 1}", ha="center", fontsize=7, color="#2a78d6")
         ax.plot(x_m, y_m, "x", color="#d62728", markersize=7, label="reported (odometry)" if i == 0 else None)
     ax.set_aspect("equal")
@@ -121,8 +133,12 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
     ax.set_yticks([])
     for side in ax.spines.values():
         side.set_visible(False)
-    ax.set_title(f"{layout_name}: rescue routes to the reported survivors (numbers = cells)",
-                 color="#222222", fontsize=10, loc="left")
+    ax.set_title(
+        f"{layout_name}: rescue routes to the reported survivors (numbers = cells)",
+        color="#222222",
+        fontsize=10,
+        loc="left",
+    )
     ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(0, -0.01), ncol=3)
     fig.tight_layout()
     fig.savefig(out_path)

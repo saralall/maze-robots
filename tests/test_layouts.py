@@ -36,9 +36,7 @@ MIN_SHARE_A_TO_B, MAX_SHARE_A_TO_B = 0.40, 0.60
 def _open_cells(layout: "gen_maze.Layout", allow_hazard: bool) -> set[Cell]:
     """Return all cells a robot may stand on (everything except walls, and optionally hazards)."""
     blocked = {gen_maze.WALL_CHAR} if allow_hazard else {gen_maze.WALL_CHAR, gen_maze.HAZARD_CHAR}
-    return {
-        (r, c) for r, row in enumerate(layout.rows) for c, char in enumerate(row) if char not in blocked
-    }
+    return {(r, c) for r, row in enumerate(layout.rows) for c, char in enumerate(row) if char not in blocked}
 
 
 def _reachable(cells: set[Cell], start: Cell) -> set[Cell]:
@@ -126,7 +124,9 @@ def test_every_hazard_ends_a_short_dead_end_branch(path: Path) -> None:
         assert len(exits) == 1, f"{path.name}: hazard at {(r, c)} is not at the end of a branch"
         d_row, d_col = gen_maze.DIRECTIONS[exits[0]]
         branch = (r + d_row, c + d_col)
-        assert layout.rows[branch[0]][branch[1]] == gen_maze.FLOOR_CHAR, f"{path.name}: {(r, c)} branch cell is not plain floor"
+        assert layout.rows[branch[0]][branch[1]] == gen_maze.FLOOR_CHAR, (
+            f"{path.name}: {(r, c)} branch cell is not plain floor"
+        )
         branch_exits = gen_maze.open_neighbours(layout, *branch, blocked=gen_maze.WALL_CHAR + gen_maze.HAZARD_CHAR)
         assert branch_exits == [exits[0]], f"{path.name}: the branch before the hazard at {(r, c)} is not straight"
 

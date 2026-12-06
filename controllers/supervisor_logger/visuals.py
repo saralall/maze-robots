@@ -15,9 +15,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.append(str(ROOT / "scripts"))
 sys.path.append(str(ROOT / "controllers" / "scout"))
 
-import comms  # pyright: ignore[reportMissingImports]  # found via sys.path
 import gen_maze  # pyright: ignore[reportMissingImports]  # found via sys.path
 import helpers
+
+import comms  # pyright: ignore[reportMissingImports]  # found via sys.path
 
 
 def layout_file(world_name: str) -> Path:
@@ -57,7 +58,14 @@ def draw_overlay(supervisor, lines: list[tuple[str, int | None]]) -> None:
         y = s.LABEL_Y + i * s.LABEL_LINE_STEP
         panel = s.PANEL_CHAR * (width + 1) if text else ""
         supervisor.setLabel(
-            s.LABEL_ID + s.MAX_LINES + i, panel, s.LABEL_X, y, s.LABEL_SIZE, s.PANEL_COLOR, s.PANEL_TRANSPARENCY, s.LABEL_FONT
+            s.LABEL_ID + s.MAX_LINES + i,
+            panel,
+            s.LABEL_X,
+            y,
+            s.LABEL_SIZE,
+            s.PANEL_COLOR,
+            s.PANEL_TRANSPARENCY,
+            s.LABEL_FONT,
         )
         supervisor.setLabel(s.LABEL_ID + i, text, s.LABEL_X, y, s.LABEL_SIZE, label_color(robot_id), 0, s.LABEL_FONT)
 

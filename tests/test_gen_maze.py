@@ -284,7 +284,21 @@ def test_right_hand_round_trip_drives_every_corridor_twice() -> None:
     trip = gen_maze.right_hand_round_trip(layout)
     # Facing west out of S, the branch south of (1, 3) is on the left, so the robot passes it
     # first and takes it on the way back, when it is on the right.
-    assert trip == [(1, 5), (1, 4), (1, 3), (1, 2), (1, 1), (1, 2), (1, 3), (2, 3), (3, 3), (2, 3), (1, 3), (1, 4), (1, 5)]
+    assert trip == [
+        (1, 5),
+        (1, 4),
+        (1, 3),
+        (1, 2),
+        (1, 1),
+        (1, 2),
+        (1, 3),
+        (2, 3),
+        (3, 3),
+        (2, 3),
+        (1, 3),
+        (1, 4),
+        (1, 5),
+    ]
     assert gen_maze.round_trip_split(layout) == (12, 4)
 
 
