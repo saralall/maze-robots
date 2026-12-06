@@ -367,8 +367,7 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
     path = project / "worlds" / f"{run_id}.wbt"
     if SUPERVISOR_LINE not in text:
         raise ValueError(f"{layout} has no supervisor_logger")
-    # Nobody watches
-    # a headless run, so its demo visuals are switched off unless asked for.
+    # Nobody watches a headless run, so its demo visuals are switched off unless asked for.
     # The seed picks the supervisor's scenario variation (SV, SO); unused otherwise.
     supervisor_args = [
         f"RUN_ID={run_id}",
