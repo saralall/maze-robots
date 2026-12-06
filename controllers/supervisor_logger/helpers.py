@@ -86,6 +86,10 @@ def message_event(msg: dict, states: dict[int, str], half_done: dict[int, bool])
     return f"R{robot} {', '.join(events)}" if events else None
 
 
+def all_done(states: dict[int, str], robot_ids: list[int]) -> bool:
+    return all(states.get(robot_id) == "DONE" for robot_id in robot_ids)
+
+
 def nearest_survivor(pos: tuple[float, float], survivors: list[tuple[float, float]], radius_m: float) -> int | None:
     """Index of the survivor closest to a reported position, if within radius_m."""
     best = min(range(len(survivors)), key=lambda i: math.dist(pos, survivors[i]), default=None)

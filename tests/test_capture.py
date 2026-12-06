@@ -62,15 +62,18 @@ def test_worst_overlay_is_the_end_of_a_full_run() -> None:
     assert any("5/5" in text for text, _ in lines)
 
 
-def test_capture_world_moves_the_supervisor_label_away() -> None:
-    """With the worst-case overlay the supervisor's own label is moved out of view."""
+def test_capture_world_sets_the_supervisor_arguments() -> None:
+    """The end-of-run pause is always off; the worst-case overlay also moves the supervisor's label away."""
     world = 'controller "supervisor_logger"\n  controllerArgs [\n    "maze_a-T3-99"\n  ]\n'
     robot = capture.capture_robot(Path("/out"), "1,20", 0.0, 0, True)
     text = capture.capture_world(world, robot, worst=True)
     assert f'"LABEL_Y={capture.OFF_SCREEN_Y}"' in text
     assert text.endswith(robot)
     assert '"/out" "1,20" "0.0" "0" "1"' in robot
-    assert "LABEL_Y" not in capture.capture_world(world, robot, worst=False)
+    assert '"PAUSE_WHEN_DONE=0"' in text
+    normal = capture.capture_world(world, robot, worst=False)
+    assert "LABEL_Y" not in normal
+    assert '"PAUSE_WHEN_DONE=0"' in normal
 
 
 def test_webots_runs_on_a_virtual_screen_unless_asked() -> None:

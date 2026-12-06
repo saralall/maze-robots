@@ -142,3 +142,10 @@ def test_every_state_has_a_short_word() -> None:
 
     assert set(helpers.STATE_WORDS) == {state.value for state in State}
     assert helpers.state_word("NEW_STATE") == "NEW_STATE"
+
+
+def test_all_done_needs_every_robot() -> None:
+    assert not helpers.all_done({}, [1, 2])
+    assert not helpers.all_done({1: "DONE", 2: "WAIT_PARTNER"}, [1, 2])
+    assert helpers.all_done({1: "DONE", 2: "DONE"}, [1, 2])
+    assert helpers.all_done({1: "DONE"}, [1])
