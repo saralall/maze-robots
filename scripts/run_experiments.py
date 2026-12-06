@@ -56,6 +56,7 @@ Usage:
 import argparse
 import csv
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -67,11 +68,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-
-import run_motion_tests  # pyright: ignore[reportMissingImports]  # found via the sys.path line above
-
 sys.path.insert(0, str(ROOT / "controllers" / "scout"))
+
 import config as scout_config  # the scout's defaults, for the summary columns
+import gen_maze  # pyright: ignore[reportMissingImports]  # found via the sys.path lines above
 
 RESULTS_DIR = ROOT / "results"
 LAYOUTS = ("maze_a", "maze_b", "maze_c")
@@ -223,6 +223,9 @@ def start_virtual_display() -> subprocess.Popen | None:
 SIM_SECONDS = 299.0
 POLL_INTERVAL_S = 1.0  # how often the logs are checked while Webots runs
 SUPERVISOR_LINE = 'controller "supervisor_logger"'
+WEBOTS_FLAGS = ("--batch", "--mode=fast", "--no-rendering", "--minimize", "--stdout", "--stderr")
+FIRST_PORT = 2000  # each parallel Webots needs its own port
+ROBOT_ARGS = re.compile(r'controller "[^"]+"\n  controllerArgs \[\n    "(\d)"\n  \]')
 # Columns of the scout step log (SPEC §8): 5 = t, 7 = state, 13 = survivors_found.
 TIME_COLUMN, STATE_COLUMN, SURVIVORS_COLUMN = 4, 6, 12
 
@@ -292,10 +295,22 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
         overrides.append(f"ROBOT_2_START_DELAY_S={start_delay_s(setup, seed)}")
     if robot2_fail_s(setup) > 0:
         overrides.append(f"ROBOT_2_FAIL_AT_S={robot2_fail_s(setup)}")
-    # The motion test runner already knows how to set the robots' controller and
-    # arguments, the seed, and how to take robot 2 out.
-    path = run_motion_tests.build_world(layout, "scout", overrides, seed, run_id, project, spec["solo"])
-    text = path.read_text(encoding="utf-8")
+    text = (ROOT / "worlds" / f"{layout}.wbt").read_text(encoding="utf-8")
+    if spec["solo"]:
+        head, found, tail = text.partition("DEF ROBOT_2 E-puck {")
+        if not found:
+            raise ValueError(f"{layout} has no robot 2")
+        text = head + tail.split("\n}\n", 1)[1]  # the robot node ends with a "}" line
+
+    def set_controller(match: re.Match[str]) -> str:
+        args = "".join(f'    "{a}"\n' for a in [match.group(1), *overrides])
+        return f'controller "scout"\n  controllerArgs [\n{args}  ]'
+
+    text, n_robots = ROBOT_ARGS.subn(set_controller, text)
+    if n_robots == 0:
+        raise ValueError(f"{layout} has no robot node with a robot id argument")
+    text = text.replace("WorldInfo {\n  basicTimeStep", f"WorldInfo {{\n  randomSeed {seed}\n  basicTimeStep", 1)
+    path = project / "worlds" / f"{run_id}.wbt"
     if SUPERVISOR_LINE not in text:
         raise ValueError(f"{layout} has no supervisor_logger")
     # The supervisor takes the run id from its first controller argument. Nobody watches
@@ -306,6 +321,15 @@ def build_world(layout: str, setup: str, seed: int, project: Path, visuals: bool
     text = text.replace(SUPERVISOR_LINE, f"{SUPERVISOR_LINE}\n  controllerArgs [\n    {args}\n  ]", 1)
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def last_logged_time(log: Path) -> float:
+    """Simulated time of the last row of a supervisor log (0.0 if it has none yet)."""
+    row = last_row(log)
+    try:
+        return float(row[1])
+    except (IndexError, ValueError):
+        return 0.0
 
 
 def last_row(scout_log: Path) -> list[str]:
@@ -390,13 +414,13 @@ def one_run(job: dict) -> dict:
         raise SystemExit("webots is not on the PATH (see README, section 1)")
     started = time.monotonic()
     process = subprocess.Popen(
-        [webots, *run_motion_tests.WEBOTS_FLAGS, f"--port={job['port']}", str(world_path)],
+        [webots, *WEBOTS_FLAGS, f"--port={job['port']}", str(world_path)],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True,
     )
     while process.poll() is None:
         all_done = all(last_state(log) == "DONE" for log in finisher_logs)
         timed_out = time.monotonic() - started > job["wall_seconds"]
-        if all_done or run_motion_tests.last_logged_time(true_log) >= SIM_SECONDS or timed_out:
+        if all_done or last_logged_time(true_log) >= SIM_SECONDS or timed_out:
             if all_done:
                 time.sleep(POLL_INTERVAL_S)  # let the supervisor log a little past the finish
             os.killpg(process.pid, signal.SIGKILL)  # kills the launcher and the real Webots process
@@ -404,8 +428,8 @@ def one_run(job: dict) -> dict:
         time.sleep(POLL_INTERVAL_S)
     output, _ = process.communicate()
     lines = [ln for ln in output.splitlines() if "Fontconfig" not in ln]
-    gen_maze = run_motion_tests.motion_runs.gen_maze
-    n_survivors = len(gen_maze.cells_with(run_motion_tests.motion_runs.load_maze_layout(job["layout"]), gen_maze.SURVIVOR_CHAR))
+    layout = gen_maze.parse_layout((ROOT / "worlds" / "layouts" / f"{job['layout']}.txt").read_text(encoding="utf-8"))
+    n_survivors = len(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR))
     result = verdict([read_rows(log) for log in finisher_logs], n_survivors)
     return {**job, "run_id": run_id, "wall_s": time.monotonic() - started, "verdict": result, "lines": lines}
 
@@ -475,7 +499,7 @@ def run_jobs(args: argparse.Namespace, workers: int) -> int:
             for seed in range(args.first_seed, args.first_seed + args.seeds)
         ]
         for i, job in enumerate(jobs):
-            job["port"] = run_motion_tests.FIRST_PORT + i  # each parallel Webots needs its own port
+            job["port"] = FIRST_PORT + i  # each parallel Webots needs its own port
         failed = 0
         with ThreadPoolExecutor(max_workers=workers) as pool:
             for run in pool.map(one_run, jobs):

@@ -94,7 +94,7 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
         run_id: The run whose reports are used, e.g. "maze_a-T3-01".
         out_path: PNG file to write.
     """
-    layout = experiments.motion_runs.load_maze_layout(layout_name)
+    layout = experiments.load_maze_layout(layout_name)
     entrances = [(r, c) for r, c, _ in gen_maze.start_cells(layout)]
     half = layout.cell_size_m / 2
     fig, ax = plt.subplots(figsize=(6, 6 * layout.n_rows / layout.n_cols), dpi=150)

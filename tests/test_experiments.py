@@ -12,7 +12,7 @@ import experiments  # pyright: ignore[reportMissingImports]  # found via the sys
 
 def test_cell_of_inverts_cell_center() -> None:
     """The cell found for a cell's centre is that cell."""
-    layout = experiments.motion_runs.load_maze_layout("maze_a")
+    layout = experiments.load_maze_layout("maze_a")
     for cell in [(0, 0), (2, 1), (4, 7), (layout.n_rows - 1, layout.n_cols - 1)]:
         x, y = experiments.gen_maze.cell_center_m(layout, *cell)
         assert experiments.cell_of(layout, x + 0.1, y - 0.1) == cell

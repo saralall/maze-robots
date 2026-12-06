@@ -200,7 +200,7 @@ def pose_error_chart() -> None:
     for layout in LAYOUTS:
         run_id = f"{layout}-T1-01"
         scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
-        true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+        true = experiments.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
         errors = experiments.pose_errors(scout, true)
         if errors:
             ax.plot([t for t, _ in errors], [e * 100 for _, e in errors], color=LAYOUT_COLOURS[layout],
@@ -238,10 +238,10 @@ def trajectory_chart(layout_name: str) -> None:
     """Estimated (odometry) vs true path of robot 1 in the first T1 run, over the maze walls."""
     run_id = f"{layout_name}-T1-01"
     scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
-    true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+    true = experiments.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
     if not scout or not true:
         return
-    layout = experiments.motion_runs.load_maze_layout(layout_name)
+    layout = experiments.load_maze_layout(layout_name)
     gm = experiments.gen_maze
     half = layout.cell_size_m / 2
     fig, ax = plt.subplots(figsize=(6, 6 * layout.n_rows / layout.n_cols), dpi=150)
@@ -335,7 +335,7 @@ def odometry_charts(layout: str = "maze_c") -> None:
     for level, setup in enumerate(("T3", "N1", "N2", "N3", "N4")):
         run_id = f"{layout}-{setup}-01"
         scout = experiments.read_csv(RESULTS_DIR / f"scout_{run_id}_r1.csv")
-        true = experiments.motion_runs.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
+        true = experiments.load_run(RESULTS_DIR / f"true_{run_id}.csv", 1)
         if not scout or not true:
             continue
         start = true[0][1:3]
