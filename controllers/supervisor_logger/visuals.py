@@ -106,6 +106,8 @@ class Visuals:
         self.states: dict[int, str] = {}
         self.half_done: dict[int, bool] = {}
         self.events: list[str] = []
+        self.done_at_s: float | None = None  # when every robot had reported DONE
+        self.paused = False
 
         self.cameras = [c for node in robot_nodes.values() if (c := node.getFromProtoDef("EPUCK_CAMERA")) is not None]
         self.root = supervisor.getRoot().getField("children")
@@ -141,6 +143,7 @@ class Visuals:
 
     def update(self, t_s: float, step_count: int) -> None:
         self.read_radio(t_s)
+        self.pause_when_done(t_s)
         if step_count % supervisor_config.TRAIL_EVERY_N_STEPS == 0:
             for robot_id, node in self.robot_nodes.items():
                 self.add_trail_point(robot_id, node.getPosition())
@@ -159,6 +162,17 @@ class Visuals:
                 self.events,
             )
             draw_overlay(self.supervisor, lines)
+
+    def pause_when_done(self, t_s: float) -> None:
+        """Pause once, PAUSE_DELAY_S after every robot reported DONE; ▶ then lets the run go on."""
+        if not supervisor_config.PAUSE_WHEN_DONE or self.paused:
+            return
+        if self.done_at_s is None:
+            if helpers.all_done(self.states, list(self.robot_nodes)):
+                self.done_at_s = t_s
+        elif t_s >= self.done_at_s + supervisor_config.PAUSE_DELAY_S:
+            self.supervisor.simulationSetMode(self.supervisor.SIMULATION_MODE_PAUSE)
+            self.paused = True
 
     def read_radio(self, t_s: float) -> None:
         """Note news for the overlay and mark reported survivors."""

@@ -32,6 +32,12 @@ PANEL_CHAR = "█"
 PANEL_COLOR = 0xFFFFFF
 PANEL_TRANSPARENCY = 0.15
 
+# --- end of the run
+# Like a base station, the supervisor ends the run when it has heard every robot report DONE
+# by radio; without radio it never hears it and the run goes on until paused by hand.
+PAUSE_WHEN_DONE = True
+PAUSE_DELAY_S = 1.0  # the overlay shows the final DONE lines before the pause
+
 # --- radio and survivors
 RADIO_CHANNEL = 1  # the scouts' channel
 SURVIVOR_MATCH_RADIUS_M = 0.3  # survivors are >= 0.6 m apart; reports were within about 0.05 m
