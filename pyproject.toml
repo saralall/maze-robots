@@ -27,8 +27,6 @@ dev = [
 
 [tool.basedpyright]
 venvPath = "."
-# the defaults plus the code excerpts for the report
-exclude = ["**/node_modules", "**/__pycache__", "**/.*", "docs/appendix"]
 venv = ".venv"
 typeCheckingMode = "standard"
 # the code has no type hints (readability), so the checker only warns where it cannot infer a type
@@ -53,7 +51,5 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-# code excerpts for the report, not runnable on their own
-extend-exclude = ["docs/appendix"]
 # controller modules import each other by plain name, so they count as first-party
 src = ["controllers/scout", "controllers/supervisor_logger", "scripts", "analysis"]
