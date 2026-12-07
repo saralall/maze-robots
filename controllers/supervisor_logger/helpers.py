@@ -1,17 +1,14 @@
-"""Pure helpers of the supervisor: true-pose log rows, scenario variation and overlay text.
-
-No Webots import, so they are tested with pytest. True positions are for logging and
-display only; the robots never get them.
-"""
-
 import math
 import random
 
-import gen_maze  # found via supervisor_logger.py's sys.path lines
+# found via supervisor_logger.py's sys.path lines
+import gen_maze
 
+# columns of the true-pose log
 CSV_COLUMNS = ("run_id", "t", "robot", "true_x", "true_y", "true_heading")
-UNKNOWN_STATE = "?"  # shown while no status message has arrived (e.g. radio off)
-# Short words for the scout states, so the overlay lines stay short.
+# shown while no status message has arrived (e.g. radio off)
+UNKNOWN_STATE = "?"
+# short words for the scout states, so the overlay lines stay short
 STATE_WORDS = {
     "EXPLORE": "exploring",
     "AVOID_HAZARD": "hazard, turning",
@@ -21,32 +18,32 @@ STATE_WORDS = {
 }
 
 
-def heading_from_matrix(orientation: list[float]) -> float:
-    """Heading in radians from a Webots row-major 3x3 rotation matrix (Node.getOrientation())."""
-    # The robot's forward x axis in world coordinates is the first column: (m[0], m[3]).
+def heading_from_matrix(orientation):
+    """
+    Heading in radians from a Webots row-major 3x3 rotation matrix (Node.getOrientation()).
+    The robot's forward x axis in world coordinates is the first column: (m[0], m[3]).
+    """
     return math.atan2(orientation[3], orientation[0])
 
 
-def next_log_time(target_s: float, t_s: float, period_s: float) -> float:
-    """Advance the logging time by whole periods past t_s."""
-    # Advancing from the previous target, not from t_s: with 32 ms steps every row would
-    # otherwise be up to 32 ms late and add up to a row every ~0.128 s instead of 0.1 s.
+def next_log_time(target_s, t_s, period_s):
+    """
+    Advance the logging time by whole periods past t_s.
+    It counts on from the previous target, not from t_s, so small delays of each step do
+    not add up and the rows stay 0.1 s apart.
+    """
     while target_s <= t_s:
         target_s += period_s
     return target_s
 
 
-def make_row(
-    run_id: str, t_s: float, robot: int, position_m: list[float], orientation: list[float]
-) -> tuple[str, float, int, float, float, float]:
-    """One log row in the order of CSV_COLUMNS."""
+def make_row(run_id, t_s, robot, position_m, orientation):
+    """One log row in the order of CSV_COLUMNS"""
     return (run_id, t_s, robot, position_m[0], position_m[1], heading_from_matrix(orientation))
 
 
-def survivor_positions(
-    layout: "gen_maze.Layout", seed: int, lane_min_m: float, lane_max_m: float
-) -> list[tuple[float, float]]:
-    """SV: a new (x_m, y_m) per survivor, at a random distance from the right wall of its dead end."""
+def survivor_positions(layout, seed, lane_min_m, lane_max_m):
+    """SV: a new (x_m, y_m) per survivor, at a random distance from the right wall of its dead end"""
     rng = random.Random(seed)
     return [
         gen_maze.survivor_position_m(layout, row, col, rng.uniform(lane_min_m, lane_max_m))
@@ -54,19 +51,24 @@ def survivor_positions(
     ]
 
 
-def start_offset(seed: int, robot_id: int, max_m: float, max_rad: float) -> tuple[float, float, float]:
-    """A random start offset (dx_m, dy_m, dheading_rad) for one robot, each within +-max."""
-    rng = random.Random(seed * 10 + robot_id)  # one stream per robot, like the scouts' noise seed
+def start_offset(seed, robot_id, max_m, max_rad):
+    """
+    A random start offset (dx_m, dy_m, dheading_rad) for one robot, each within +-max.
+    Each robot has its own random stream, seeded like the scouts' noise.
+    """
+    rng = random.Random(seed * 10 + robot_id)
     return rng.uniform(-max_m, max_m), rng.uniform(-max_m, max_m), rng.uniform(-max_rad, max_rad)
 
 
-def state_word(state: str) -> str:
+def state_word(state):
     return STATE_WORDS.get(state, state)
 
 
-def message_event(msg: dict, states: dict[int, str], half_done: dict[int, bool]) -> str | None:
-    """Overlay line for a radio message, or None if it brings no news. Updates the dicts in place."""
-    # A status arrives every second; only a survivor, a hazard, a new state or "half done" is news.
+def message_event(msg, states, half_done):
+    """
+    Overlay line for a radio message, or None if it brings no news, updates the dicts in place.
+    A status arrives every second, only a survivor, a hazard, a new state or "half done" is news.
+    """
     robot = int(msg["robot"])
     if msg["type"] in ("survivor", "hazard"):
         x_m, y_m = msg["pos"]
@@ -82,29 +84,33 @@ def message_event(msg: dict, states: dict[int, str], half_done: dict[int, bool])
     return f"R{robot} {', '.join(events)}" if events else None
 
 
-def all_done(states: dict[int, str], robot_ids: list[int]) -> bool:
+def all_done(states, robot_ids):
     return all(states.get(robot_id) == "DONE" for robot_id in robot_ids)
 
 
-def nearest_survivor(pos: tuple[float, float], survivors: list[tuple[float, float]], radius_m: float) -> int | None:
-    """Index of the survivor closest to a reported position, if within radius_m."""
-    best = min(range(len(survivors)), key=lambda i: math.dist(pos, survivors[i]), default=None)
-    if best is None or math.dist(pos, survivors[best]) > radius_m:
-        return None
+def nearest_survivor(pos, survivors, radius_m):
+    """Index of the survivor closest to a reported position, if within radius_m"""
+    best = None
+    best_dist_m = 0.0
+    for i, survivor in enumerate(survivors):
+        dist_m = math.dist(pos, survivor)
+        if dist_m <= radius_m and (best is None or dist_m < best_dist_m):
+            best = i
+            best_dist_m = dist_m
     return best
 
 
 def overlay_lines(
-    t_s: float,
-    states: dict[int, str],
-    routes: dict[int, str],
-    found: int,
-    n_survivors: int,
-    coverage_pct: float,
-    events: list[str],
-) -> list[tuple[str, int | None]]:
-    """The overlay lines, each with the robot whose trail colour it is drawn in (None: plain text)."""
-    lines: list[tuple[str, int | None]] = [(f"t = {t_s:5.1f} s", None)]
+    t_s,
+    states,
+    routes,
+    found,
+    n_survivors,
+    coverage_pct,
+    events,
+):
+    """The overlay lines, each with the robot whose trail colour it is drawn in (None: plain text)"""
+    lines = [(f"t = {t_s:5.1f} s", None)]
     lines += [(f"R{r} {route}: {state_word(states.get(r, UNKNOWN_STATE))}", r) for r, route in routes.items()]
     lines.append((f"survivors {found}/{n_survivors}, coverage {coverage_pct:.0f} %", None))
     lines += [(event, None) for event in events]

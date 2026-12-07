@@ -1,14 +1,11 @@
-"""Tests for logger.py: CSV header and rows."""
-
 import csv
-from pathlib import Path
 
 import pytest
 
 from logger import LOG_COLUMNS, StepLogger
 
 
-def test_header_and_row(tmp_path: Path) -> None:
+def test_header_and_row(tmp_path):
     path = tmp_path / "results" / "run_robot1.csv"
     log = StepLogger(path)
     log.write({"run_id": "r1", "robot": 1, "state": "EXPLORE", "est_x": "0.5"})
@@ -23,15 +20,15 @@ def test_header_and_row(tmp_path: Path) -> None:
     assert row["distance_m"] == ""
 
 
-def test_unknown_column_is_rejected(tmp_path: Path) -> None:
-    """A misspelt column name raises an error instead of being lost."""
+def test_unknown_column_is_rejected(tmp_path):
+    """A misspelt column name raises an error instead of being lost"""
     log = StepLogger(tmp_path / "log.csv")
     with pytest.raises(ValueError, match="est_xx"):
         log.write({"est_xx": 1.0})
     log.close()
 
 
-def test_columns_match_spec() -> None:
+def test_columns_match_spec():
     assert LOG_COLUMNS == (
         "run_id",
         "t",

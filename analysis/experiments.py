@@ -1,55 +1,3 @@
-"""Per-run metrics of the scout experiments and the summary CSV.
-
-Purpose: turns the logs of every experiment run into one summary row per run,
-written to results/summary.csv, and a table of means per layout and setup,
-written to results/summary_by_setup.csv. scripts/run_experiments.py produces the
-logs; analysis/plots.py draws the charts from the summary.
-
-Inputs per run (run id e.g. "maze_b-T2R-03"):
-    results/true_<run_id>.csv          supervisor: true pose of each robot every 0.1 s
-    results/scout_<run_id>_r<id>.csv   scout: estimated pose, state, counters
-    results/reports_<run_id>_r<id>.csv    scout: one row per survivor or hazard place it knows
-
-Metrics (per run):
-    success              every robot reached DONE before the time limit, every
-                         survivor was reported by a robot's own camera, and every
-                         drivable cell was visited.
-    time_s               mission time: when the last robot reached DONE. Empty if a
-                         robot only stopped at the time limit (not a real finish),
-                         so failed runs don't pull the means towards 300 s.
-    time_all_survivors_s when the last survivor was first reported by either robot.
-    time_full_coverage_s when the last drivable cell was first visited by either robot.
-    coverage_pct         share of drivable cells (not walls, not hazards) visited.
-    survivors_found      true survivors matched by a robot's own report.
-    survivor_pos_error_m mean distance between reported and true survivor positions.
-    distance_total_m     true path length of all robots together.
-    collisions           times a robot body touched a wall (clearance <= 2 mm) or the
-                         other robot; a touch lasting several samples counts once.
-    hazard_entries       times a robot's true centre entered a hazard tile.
-    n_hazards / hazards_reported
-                         hazard tiles of the maze / tiles with an own hazard report
-                         (either robot) within SURVIVOR_MATCH_M of the tile centre.
-    mean_pose_error_m / max_pose_error_m / final_pose_error_m
-                         odometry estimate vs true position.
-    gap_mean_cm / gap_std_cm
-                         gap between the body and the right wall while hugging it
-                         (heading along a corridor, gap below 6 cm): how steady the
-                         wall following is (PD vs bang-bang).
-    wait_partner_s       longest time a robot stood in WAIT_PARTNER at the other
-                         entrance; blank if no robot waited.
-    robot2_fail_s        when robot 2 broke down (0 if it never did). Then only
-                         robot 1 must reach DONE, and time_s is its finish.
-    kind                 "verification" (does the design work?) or "experiment"
-                         (survivors moved off the wall: a failure is a result).
-    noise_level          extra sensor noise level (1 in the realistic setups; 0 = none).
-    start_offsets        True if the supervisor shifted the start poses.
-
-True positions are used here only, for judging; the robots never see them.
-
-Usage:
-    uv run python analysis/experiments.py
-"""
-
 import bisect
 import itertools
 import math
@@ -63,32 +11,33 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import gen_maze  # found via the sys.path lines above
-import run_experiments  # found via the sys.path lines above
+# found via the sys.path lines above
+import gen_maze
+import run_experiments
 
 RESULTS_DIR = ROOT / "results"
 TIME_LIMIT_S = 300.0
-# A reported survivor position within this of a true survivor counts as that survivor, and
+# a reported survivor position within this of a true survivor counts as that survivor, and
 # a hazard report within this of a hazard tile's centre as that hazard. Survivors and hazards
-# are at least two cells (0.6 m) apart; survivor reports were within about 0.05 m, hazard
-# reports are made from just before the tile, about 0.2 m from its centre.
+# are at least two cells (0.6 m) apart, survivor reports were within about 0.05 m, hazard
+# reports are made from just before the tile, about 0.2 m from its centre
 SURVIVOR_MATCH_M = 0.3
-# e-puck body radius, from the PROTO's collision cylinder.
+# e-puck body radius, from the PROTO's collision cylinder
 BODY_RADIUS_M = 0.037
 ROBOT_DIAMETER_M = 2 * BODY_RADIUS_M
-# The physics keeps the body out of the wall, so contact shows up as a gap of about zero.
+# the physics keeps the body out of the wall, so contact shows up as a gap of about zero
 TOUCH_CLEARANCE_M = 0.002
-# Heading within this of a multiple of 90 degrees counts as "driving along the corridor".
+# heading within this of a multiple of 90 degrees counts as "driving along the corridor"
 ALIGNED_TOLERANCE_RAD = math.radians(6)
-# Right-wall gaps beyond this are not "hugging" any more (an opening, a crossing, the start).
+# right-wall gaps beyond this are not "hugging" any more (an opening, a crossing, the start)
 HUGGING_MAX_GAP_M = 0.06
-# The wall-gap ray advances in steps of this length (so the gap is accurate to about this)
-# and gives up this far from the robot's centre.
+# the wall-gap ray advances in steps of this length (so the gap is accurate to about this)
+# and gives up this far from the robot's centre
 RAY_STEP_M = 0.002
 MAX_RANGE_M = 0.6
 
 SUMMARY_COLUMNS = (
-    # The main columns first, then the extra metrics.
+    # the main columns first, then the extra metrics
     "run_id",
     "setup",
     "layout",
@@ -120,24 +69,22 @@ SUMMARY_COLUMNS = (
     "start_offsets",
 )
 
-Pose = tuple[float, float, float, float]  # t_s, x_m, y_m, heading_rad
 
-
-def read_csv(path: Path) -> pd.DataFrame:
-    """Read a log or summary CSV (empty if the file is missing)."""
+def read_csv(path):
+    """Read a log or summary CSV (empty if the file is missing)"""
     if not path.exists() or path.stat().st_size == 0:
         return pd.DataFrame()
     return pd.read_csv(path)
 
 
-def load_maze_layout(name: str) -> "gen_maze.Layout":
-    """Read worlds/layouts/<name>.txt."""
+def load_maze_layout(name):
+    """Read worlds/layouts/<name>.txt"""
     path = ROOT / "worlds" / "layouts" / f"{name}.txt"
     return gen_maze.parse_layout(path.read_text(encoding="utf-8"))
 
 
-def load_run(csv_path: Path, robot: int) -> list[Pose]:
-    """Read one robot's true poses from a supervisor log (empty if the file is missing)."""
+def load_run(csv_path, robot):
+    """Read one robot's true poses from a supervisor log (empty if the file is missing)"""
     log = read_csv(csv_path)
     if log.empty:
         return []
@@ -148,8 +95,8 @@ def load_run(csv_path: Path, robot: int) -> list[Pose]:
     return [tuple(row) for row in log[["t", "true_x", "true_y", "true_heading"]].to_numpy().tolist()]
 
 
-def is_wall(layout: "gen_maze.Layout", x_m: float, y_m: float) -> bool:
-    """True if a world point lies inside a wall cell or outside the maze."""
+def is_wall(layout, x_m, y_m):
+    """True if a world point lies inside a wall cell or outside the maze"""
     col = math.floor(x_m / layout.cell_size_m + layout.n_cols / 2)
     row = math.floor(layout.n_rows / 2 - y_m / layout.cell_size_m)
     if not (0 <= row < layout.n_rows and 0 <= col < layout.n_cols):
@@ -157,8 +104,8 @@ def is_wall(layout: "gen_maze.Layout", x_m: float, y_m: float) -> bool:
     return layout.rows[row][col] == gen_maze.WALL_CHAR
 
 
-def wall_gap_m(layout: "gen_maze.Layout", x_m: float, y_m: float, heading_rad: float) -> float | None:
-    """Gap between the body and the wall to the robot's right (None if no wall within MAX_RANGE_M)."""
+def wall_gap_m(layout, x_m, y_m, heading_rad):
+    """Gap between the body and the wall to the robot's right (None if no wall within MAX_RANGE_M)"""
     angle = heading_rad - math.pi / 2
     for step in range(int(MAX_RANGE_M / RAY_STEP_M) + 1):
         distance_m = step * RAY_STEP_M
@@ -167,8 +114,8 @@ def wall_gap_m(layout: "gen_maze.Layout", x_m: float, y_m: float, heading_rad: f
     return None
 
 
-def clearance_m(layout: "gen_maze.Layout", x_m: float, y_m: float) -> float:
-    """Distance between the body and the nearest wall in any direction (<= 0: touching)."""
+def clearance_m(layout, x_m, y_m):
+    """Distance between the body and the nearest wall in any direction (<= 0: touching)"""
     half = layout.cell_size_m / 2
     best = math.inf
     for row, line in enumerate(layout.rows):
@@ -181,15 +128,15 @@ def clearance_m(layout: "gen_maze.Layout", x_m: float, y_m: float) -> float:
     return best - BODY_RADIUS_M
 
 
-def is_aligned(heading_rad: float) -> bool:
-    """True if the heading is within ALIGNED_TOLERANCE_RAD of a multiple of 90 degrees."""
+def is_aligned(heading_rad):
+    """True if the heading is within ALIGNED_TOLERANCE_RAD of a multiple of 90 degrees"""
     quarter = math.pi / 2
     return abs(heading_rad - round(heading_rad / quarter) * quarter) <= ALIGNED_TOLERANCE_RAD
 
 
-def first_visits(layout: "gen_maze.Layout", robots: list[list[Pose]]) -> dict[tuple[int, int], float]:
-    """Time each cell was first entered by any robot's centre."""
-    first: dict[tuple[int, int], float] = {}
+def first_visits(layout, robots):
+    """Time each cell was first entered by any robot's centre"""
+    first = {}
     for poses in robots:
         for t, x, y, _ in poses:
             cell = gen_maze.cell_of(layout, x, y)
@@ -198,48 +145,53 @@ def first_visits(layout: "gen_maze.Layout", robots: list[list[Pose]]) -> dict[tu
     return first
 
 
-def count_episodes(flags: list[bool]) -> int:
-    """Count runs of True in a sequence (a touch over several samples counts once)."""
+def count_episodes(flags):
+    """Count runs of True in a sequence (a touch over several samples counts once)"""
     return sum(1 for i, flag in enumerate(flags) if flag and (i == 0 or not flags[i - 1]))
 
 
-def path_length_m(poses: list[Pose]) -> float:
-    """Length of the path through the poses, in metres."""
+def path_length_m(poses):
+    """Length of the path through the poses, in metres"""
     return sum(math.dist(a[1:3], b[1:3]) for a, b in itertools.pairwise(poses))
 
 
-def pose_errors(scout: pd.DataFrame, true_poses: list[Pose]) -> list[tuple[float, float]]:
-    """Distance between the estimated and the true position at each scout log row.
+def pose_errors(scout, true_poses):
+    """
+    Distance between the estimated and the true position at each scout log row.
 
     The two logs have different sampling times (0.16 s and 0.1 s), so the true
     position at each scout row's time is interpolated linearly between the two
     true samples around it. (Taking the nearest sample instead would add up to
-    0.4 cm of error at 8 cm/s that is not odometry error.)
+    0.4 cm of error at 8 cm/s that is not odometry error.).
     """
     if not true_poses:
         return []
-    times = [p[0] for p in true_poses]  # once, not per row: a run has thousands of rows
+    # once, not per row: a run has thousands of rows
+    times = [p[0] for p in true_poses]
     errors = []
     for t, x, y in scout[["t", "est_x", "est_y"]].to_numpy().tolist():
         errors.append((t, math.dist((x, y), true_xy_at(true_poses, t, times))))
     return errors
 
 
-def true_xy_at(true_poses: list[Pose], t: float, times: list[float] | None = None) -> tuple[float, float]:
-    """True (x, y) in metres at time t, interpolated linearly between the two samples around it."""
+def true_xy_at(true_poses, t, times=None):
+    """True (x, y) in metres at time t, interpolated linearly between the two samples around it"""
     if times is None:
         times = [p[0] for p in true_poses]
     if len(times) == 1:
         return true_poses[0][1], true_poses[0][2]
     i = min(max(bisect.bisect_left(times, t), 1), len(times) - 1)
     (t0, x0, y0, _), (t1, x1, y1, _) = true_poses[i - 1], true_poses[i]
-    share = 0.0 if t1 == t0 else min(max((t - t0) / (t1 - t0), 0.0), 1.0)
+    if t1 == t0:
+        share = 0.0
+    else:
+        share = min(max((t - t0) / (t1 - t0), 0.0), 1.0)
     return x0 + share * (x1 - x0), y0 + share * (y1 - y0)
 
 
-def hugging_gaps_m(layout: "gen_maze.Layout", poses: list[Pose]) -> list[float]:
-    """Right-wall gaps while the robot hugs the wall (the samples that judge lane keeping).
-
+def hugging_gaps_m(layout, poses):
+    """
+    Right-wall gaps while the robot hugs the wall (the samples that judge lane keeping).
     Samples during turns (heading not along a corridor) and next to openings (no
     wall within HUGGING_MAX_GAP_M) are left out, as in the motion tests.
     """
@@ -253,14 +205,17 @@ def hugging_gaps_m(layout: "gen_maze.Layout", poses: list[Pose]) -> list[float]:
     return gaps
 
 
-def done_time(scout: pd.DataFrame) -> float | None:
-    """Time of the first log row in state DONE, or None if the robot never finished."""
+def done_time(scout):
+    """Time of the first log row in state DONE, or None if the robot never finished"""
     times = scout.loc[scout["state"] == "DONE", "t"]
-    return float(times.iloc[0]) if len(times) else None
+    if len(times) == 0:
+        return None
+    return float(times.iloc[0])
 
 
-def cut_times(done: dict[int, float | None], finishers: list[int]) -> tuple[dict[int, float], float]:
-    """Return when each robot's log stops counting, and when the mission ended.
+def cut_times(done, finishers):
+    """
+    Return when each robot's log stops counting, and when the mission ended.
 
     The scouts keep logging after DONE until the runner stops Webots, and when it
     stops them varies from run to run. Rows after the end would make the metrics
@@ -272,37 +227,59 @@ def cut_times(done: dict[int, float | None], finishers: list[int]) -> tuple[dict
         end = max(t for t in times if t is not None)
     else:
         end = TIME_LIMIT_S
-    cuts = {r: min(end, t if t is not None else math.inf) for r, t in done.items()}
+    cuts = {}
+    for r, t in done.items():
+        if t is None:
+            cuts[r] = end
+        else:
+            cuts[r] = min(end, t)
     return cuts, end
 
 
-def wait_time(scout: pd.DataFrame) -> float | None:
-    """Seconds a robot spent in WAIT_PARTNER (first to last such log row), or None if never.
-
+def wait_time(scout):
+    """
+    Seconds a robot spent in WAIT_PARTNER (first to last such log row), or None if never.
     The log has a row only every few steps, so the result can be up to one log
     period (about 0.16 s) short: a 30 s timeout shows as 29.86-29.98 s.
     """
     times = scout.loc[scout["state"] == "WAIT_PARTNER", "t"].tolist()
-    return times[-1] - times[0] if times else None
+    if not times:
+        return None
+    return times[-1] - times[0]
 
 
-def match_survivors(
-    reports: list[tuple[float, float, float]], true_positions: list[tuple[float, float]]
-) -> tuple[dict[int, float], list[float]]:
-    """Match reported survivors to the true survivors."""
-    first: dict[int, float] = {}
+def match_survivors(reports, true_positions):
+    """Match reported survivors to the true survivors"""
+    first = {}
     errors = []
     for t, x, y in reports:
         distances = [math.dist((x, y), p) for p in true_positions]
-        best = min(range(len(true_positions)), key=lambda i: distances[i])
+        best = 0
+        for i in range(len(distances)):
+            if distances[i] < distances[best]:
+                best = i
         if distances[best] <= SURVIVOR_MATCH_M:
             errors.append(distances[best])
             first[best] = min(t, first.get(best, math.inf))
     return first, errors
 
 
-def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
-    """Compute the summary row of one run."""
+def mean_or_none(values):
+    """Mean of the values, None if there are none"""
+    if not values:
+        return None
+    return statistics.fmean(values)
+
+
+def max_or_none(values):
+    """Largest of the values, None if there are none"""
+    if not values:
+        return None
+    return max(values)
+
+
+def summarize_run(run_id, results_dir=RESULTS_DIR):
+    """Compute the summary row of one run"""
     layout_name, setup, seed = run_id.rsplit("-", 2)
     layout = load_maze_layout(layout_name)
     true_log = results_dir / f"true_{run_id}.csv"
@@ -311,39 +288,42 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         return None
     true_full = {r: load_run(true_log, r) for r in robot_ids}
     scout_full = {r: read_csv(results_dir / f"scout_{run_id}_r{r}.csv") for r in robot_ids}
-    # Only the rows up to the end of the mission count (see cut_times), so the same
-    # seed always gives the same numbers, however late the runner stopped Webots.
+    # only the rows up to the end of the mission count (see cut_times), so the same
+    # seed always gives the same numbers, however late the runner stopped Webots
     cuts, mission_end = cut_times({r: done_time(scout_full[r]) for r in robot_ids}, run_experiments.finishers(setup))
     true = {r: [p for p in true_full[r] if p[0] <= cuts[r]] for r in robot_ids}
     scout = {r: scout_full[r][scout_full[r]["t"] <= cuts[r]] for r in robot_ids}
     reports = pd.concat([read_csv(results_dir / f"reports_{run_id}_r{r}.csv") for r in robot_ids])
-    own = reports[reports["source"] == "own"] if not reports.empty else reports
+    own = reports
+    if not reports.empty:
+        own = reports[reports["source"] == "own"]
 
-    def own_reports(kind: str) -> list[tuple[float, float, float]]:
-        """(t, x, y) of each report of this kind that a robot made itself."""
+    def own_reports(kind):
+        """(t, x, y) of each report of this kind that a robot made itself"""
         if own.empty:
             return []
         return [tuple(row) for row in own.loc[own["type"] == kind, ["t", "x", "y"]].to_numpy().tolist()]
 
-    # Mission time: the last robot to finish. After a breakdown robot 2 never
-    # finishes, so only robot 1 counts.
+    # mission time: the last robot to finish. After a breakdown robot 2 never
+    # finishes, so only robot 1 counts
     done = [done_time(scout[r]) for r in robot_ids if r in run_experiments.finishers(setup)]
-    # A scout also goes to DONE when the time is up; that is no finish.
+    # a scout also goes to DONE when the time is up, that is no finish
     finished = all(d is not None and d < TIME_LIMIT_S for d in done)
-    time_s = max(done) if finished else None  # pyright: ignore[reportArgumentType]
+    time_s = None
+    if finished:
+        time_s = max(done)  # pyright: ignore[reportArgumentType]
 
-    # Survivors.
-    # The supervisor writes the true positions if it moved the survivors.
+    # survivors: the supervisor writes the true positions if it moved the survivors
     moved = read_csv(results_dir / f"survivors_true_{run_id}.csv")
     if not moved.empty:
         true_survivors = [tuple(xy) for xy in moved[["x", "y"]].to_numpy().tolist()]
     else:
         survivor_cells = gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)
-        true_survivors = [gen_maze.survivor_position_m(layout, *c) for c in survivor_cells]
+        true_survivors = [gen_maze.survivor_position_m(layout, row, col) for row, col in survivor_cells]
     found, survivor_errors = match_survivors(own_reports("survivor"), true_survivors)
     all_found = len(found) == len(true_survivors)
 
-    # Coverage.
+    # coverage
     drivable = {
         (r, c)
         for r, row in enumerate(layout.rows)
@@ -354,15 +334,15 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     visited = drivable & visits.keys()
     full_coverage = visited == drivable
 
-    # Collisions and hazard entries, from the true poses.
+    # collisions and hazard entries, from the true poses
     hazards = set(gen_maze.cells_with(layout, gen_maze.HAZARD_CHAR))
     clearances = {r: [clearance_m(layout, x, y) for _, x, y, _ in true[r]] for r in robot_ids}
     collisions = sum(count_episodes([c <= TOUCH_CLEARANCE_M for c in clearances[r]]) for r in robot_ids)
     if len(robot_ids) == 2:
-        # Pairing sample i of both robots is only right because the supervisor logs both
-        # robots in the same step; if that ever changes, the times must be matched instead.
+        # pairing sample i of both robots is only right because the supervisor logs both
+        # robots in the same step, if that ever changes, the times must be matched instead.
         # Up to the mission end, not each robot's own DONE: the partner can still drive
-        # into a robot that already stands at its exit.
+        # into a robot that already stands at its exit
         pair = {r: [p for p in true_full[r] if p[0] <= mission_end] for r in robot_ids}
         n = min(len(pair[1]), len(pair[2]))
         gaps = [math.dist(pair[1][i][1:3], pair[2][i][1:3]) for i in range(n)]
@@ -372,19 +352,43 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
     )
     hazard_reports = own_reports("hazard")
     hazards_reported = sum(
-        any(math.dist(gen_maze.cell_center_m(layout, *tile), (x, y)) <= SURVIVOR_MATCH_M for _, x, y in hazard_reports)
-        for tile in hazards
+        any(
+            math.dist(gen_maze.cell_center_m(layout, row, col), (x, y)) <= SURVIVOR_MATCH_M
+            for _, x, y in hazard_reports
+        )
+        for row, col in hazards
     )
 
     errors = [e for r in robot_ids for _, e in pose_errors(scout[r], true[r])]
     finals = [pose_errors(scout[r].tail(1), true[r]) for r in robot_ids]
     min_clearance = min((min(c) for c in clearances.values() if c), default=math.nan)
     gaps = [g for r in robot_ids for g in hugging_gaps_m(layout, true[r])]
-    waits = [w for r in robot_ids if (w := wait_time(scout[r])) is not None]
+    waits = []
+    for r in robot_ids:
+        wait = wait_time(scout[r])
+        if wait is not None:
+            waits.append(wait)
 
-    def rounded(value: float | None, digits: int = 3) -> float | str:
-        """Round a value for the CSV; None becomes an empty cell."""
-        return "" if value is None else round(value, digits)
+    time_all_survivors_s = None
+    if all_found:
+        time_all_survivors_s = max(found.values())
+    time_full_coverage_s = None
+    if full_coverage:
+        time_full_coverage_s = max(visits[c] for c in drivable)
+    final_pose_error_m = None
+    if any(finals):
+        final_pose_error_m = max(f[0][1] for f in finals if f)
+    gap_mean_cm = None
+    gap_std_cm = None
+    if gaps:
+        gap_mean_cm = statistics.fmean(gaps) * 100
+        gap_std_cm = statistics.pstdev(gaps) * 100
+
+    def rounded(value, digits=3):
+        """Round a value for the CSV, None becomes an empty cell"""
+        if value is None:
+            return ""
+        return round(value, digits)
 
     return {
         "run_id": run_id,
@@ -396,22 +400,22 @@ def summarize_run(run_id: str, results_dir: Path = RESULTS_DIR) -> dict | None:
         "distance_total_m": rounded(sum(path_length_m(true[r]) for r in robot_ids)),
         "collisions": collisions,
         "hazard_entries": hazard_entries,
-        "mean_pose_error_m": rounded(statistics.fmean(errors) if errors else None, 4),
+        "mean_pose_error_m": rounded(mean_or_none(errors), 4),
         "seed": int(seed),
         "n_hazards": len(hazards),
         "hazards_reported": hazards_reported,
         "n_robots": len(robot_ids),
         "n_survivors": len(true_survivors),
-        "time_all_survivors_s": rounded(max(found.values()) if all_found else None, 2),
-        "time_full_coverage_s": rounded(max(visits[c] for c in drivable) if full_coverage else None, 2),
+        "time_all_survivors_s": rounded(time_all_survivors_s, 2),
+        "time_full_coverage_s": rounded(time_full_coverage_s, 2),
         "coverage_pct": rounded(100 * len(visited) / len(drivable), 1),
-        "survivor_pos_error_m": rounded(statistics.fmean(survivor_errors) if survivor_errors else None, 4),
-        "max_pose_error_m": rounded(max(errors) if errors else None, 4),
-        "final_pose_error_m": rounded(max(f[0][1] for f in finals if f) if any(finals) else None, 4),
+        "survivor_pos_error_m": rounded(mean_or_none(survivor_errors), 4),
+        "max_pose_error_m": rounded(max_or_none(errors), 4),
+        "final_pose_error_m": rounded(final_pose_error_m, 4),
         "min_clearance_cm": rounded(min_clearance * 100, 2),
-        "gap_mean_cm": rounded(statistics.fmean(gaps) * 100 if gaps else None, 3),
-        "gap_std_cm": rounded(statistics.pstdev(gaps) * 100 if gaps else None, 3),
-        "wait_partner_s": rounded(max(waits) if waits else None, 2),
+        "gap_mean_cm": rounded(gap_mean_cm, 3),
+        "gap_std_cm": rounded(gap_std_cm, 3),
+        "wait_partner_s": rounded(max_or_none(waits), 2),
         "robot2_fail_s": run_experiments.robot2_fail_s(setup),
         "kind": run_experiments.kind(setup),
         "noise_level": run_experiments.SETUPS[setup].get("noise_level", 0),
@@ -434,8 +438,9 @@ AGGREGATED_METRICS = (
 )
 
 
-def aggregate(summary: pd.DataFrame) -> pd.DataFrame:
-    """Means and standard deviations per layout and setup for the report tables.
+def aggregate(summary):
+    """
+    Means and standard deviations per layout and setup for the report tables.
 
     Empty metrics (e.g. no mission time in a failed run) are left out of the mean.
     """
@@ -454,26 +459,34 @@ def aggregate(summary: pd.DataFrame) -> pd.DataFrame:
         }
         for metric in AGGREGATED_METRICS:
             values = group[metric].dropna().tolist()
-            row[f"{metric}_mean"] = round(statistics.fmean(values), 3) if values else ""
-            row[f"{metric}_std"] = round(statistics.stdev(values), 3) if len(values) > 1 else ""
+            row[f"{metric}_mean"] = ""
+            row[f"{metric}_std"] = ""
+            if len(values) > 0:
+                row[f"{metric}_mean"] = round(statistics.fmean(values), 3)
+            if len(values) > 1:
+                row[f"{metric}_std"] = round(statistics.stdev(values), 3)
         rows.append(row)
     return pd.DataFrame(rows)
 
 
-def write_csv(path: Path, table: pd.DataFrame) -> None:
-    # CRLF and empty cells, as the csv module wrote them, so the committed files stay comparable.
+def write_csv(path, table):
+    # CRLF and empty cells, as the csv module wrote them, so the committed files stay comparable
     table.to_csv(path, index=False, lineterminator="\r\n")
 
 
-def main() -> int:
-    """Summarise every run found in results/ and write the two summary CSVs."""
+def main():
+    """Summarise every run found in results/ and write the two summary CSVs"""
     run_ids = sorted(p.name[len("true_") : -len(".csv")] for p in RESULTS_DIR.glob("true_maze_?-*-??.csv"))
-    rows = [row for run_id in run_ids if (row := summarize_run(run_id)) is not None]
+    rows = []
+    for run_id in run_ids:
+        row = summarize_run(run_id)
+        if row is not None:
+            rows.append(row)
     if not rows:
         print("no experiment runs found in results/")
         return 1
     write_csv(RESULTS_DIR / "summary.csv", pd.DataFrame(rows, columns=list(SUMMARY_COLUMNS)))
-    # Aggregate what was written, so the values are the ones a later reader sees.
+    # aggregate what was written, so the values are the ones a later reader sees
     write_csv(RESULTS_DIR / "summary_by_setup.csv", aggregate(read_csv(RESULTS_DIR / "summary.csv")))
     print(f"{len(rows)} runs -> results/summary.csv, results/summary_by_setup.csv")
     return 0

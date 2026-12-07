@@ -1,52 +1,37 @@
-"""Rescue map: shortest routes from the entrances to the survivors the robots reported.
-
-Purpose: shows what the scouts' reports are good for. Human rescuers would get a
-floor plan with the survivors marked where the robots *estimated* them (odometry)
-and the shortest walkable route to each one from the nearer entrance. The route
-is a breadth-first search (BFS) over the layout grid, where walls and hazard
-tiles are blocked. BFS visits cells in order of their distance from the start,
-so the first time it reaches the goal it has found a shortest route.
-
-This is offline analysis only: the robots themselves build no map.
-Input: the layout files and results/reports_<run_id>_r<id>.csv of one run
-(default: the T3R seed 1 run of each maze). Output: results/charts/rescue_map_<maze>.png.
-
-Usage:
-    uv run python analysis/rescue_map.py
-"""
-
 import sys
-from collections import deque
 from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")  # draw to files only, no window
-import matplotlib.pyplot as plt  # must come after choosing the backend
+# draw to files only, no window
+matplotlib.use("Agg")
+# must come after choosing the backend
+import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "analysis"))
 
-import experiments  # found via the sys.path line above
+# found via the sys.path line above
+import experiments
 import plots
 
 gen_maze = experiments.gen_maze
-Cell = tuple[int, int]  # (row, col)
-# Neighbour steps: north, east, south, west.
+# neighbour steps: north, east, south, west
 STEPS = ((-1, 0), (0, 1), (1, 0), (0, -1))
 
 
-def shortest_route(layout: "gen_maze.Layout", start: Cell, goal: Cell) -> list[Cell] | None:
-    """Find a shortest route between two cells with breadth-first search."""
+def shortest_route(layout, start, goal):
+    """Find a shortest route between two cells with breadth-first search"""
     blocked = (gen_maze.WALL_CHAR, gen_maze.HAZARD_CHAR)
-    came_from: dict[Cell, Cell | None] = {start: None}
-    queue = deque([start])
+    came_from = {start: None}
+    queue = [start]
     while queue:
-        cell = queue.popleft()
+        cell = queue.pop(0)
         if cell == goal:
             route = []
-            step: Cell | None = cell
-            while step is not None:  # walk back to the start along came_from
+            step = cell
+            # walk back to the start along came_from
+            while step is not None:
                 route.append(step)
                 step = came_from[step]
             return route[::-1]
@@ -59,14 +44,18 @@ def shortest_route(layout: "gen_maze.Layout", start: Cell, goal: Cell) -> list[C
     return None
 
 
-def best_route(layout: "gen_maze.Layout", entrances: list[Cell], goal: Cell) -> list[Cell] | None:
-    """Return the shortest route to a goal from whichever entrance is nearer (None if unreachable)."""
-    routes = [r for e in entrances if (r := shortest_route(layout, e, goal)) is not None]
-    return min(routes, key=len, default=None)
+def best_route(layout, entrances, goal):
+    """Return the shortest route to a goal from whichever entrance is nearer (None if unreachable)"""
+    best = None
+    for entrance in entrances:
+        route = shortest_route(layout, entrance, goal)
+        if route is not None and (best is None or len(route) < len(best)):
+            best = route
+    return best
 
 
-def reported_survivors(run_id: str) -> list[tuple[float, float]]:
-    """Estimated (x, y) in metres of every survivor a robot saw itself in one run."""
+def reported_survivors(run_id):
+    """Estimated (x, y) in metres of every survivor a robot saw itself in one run"""
     logs = [experiments.read_csv(experiments.RESULTS_DIR / f"reports_{run_id}_r{robot}.csv") for robot in (1, 2)]
     return [
         tuple(xy)
@@ -76,35 +65,38 @@ def reported_survivors(run_id: str) -> list[tuple[float, float]]:
     ]
 
 
-def draw(layout_name: str, run_id: str, out_path: Path) -> None:
-    """Draw the rescue map of one maze from one run's survivor reports."""
+def draw(layout_name, run_id, out_path):
+    """Draw the rescue map of one maze from one run's survivor reports"""
     layout = experiments.load_maze_layout(layout_name)
     entrances = [(r, c) for r, c, _ in gen_maze.start_cells(layout)]
     fig, ax = plt.subplots(figsize=(6, 6 * layout.n_rows / layout.n_cols), dpi=150)
     plots.draw_maze(ax, layout, survivors=False)
-    for i, cell in enumerate(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)):
-        ax.plot(
-            *gen_maze.survivor_position_m(layout, *cell),
-            "o",
-            color="#d62728",
-            markersize=7,
-            markerfacecolor="none",
-            label="true survivor" if i == 0 else None,
-        )
+    # each legend entry is labelled once, on the first item of its kind
+    for i, (row, col) in enumerate(gen_maze.cells_with(layout, gen_maze.SURVIVOR_CHAR)):
+        label = None
+        if i == 0:
+            label = "true survivor"
+        x_m, y_m = gen_maze.survivor_position_m(layout, row, col)
+        ax.plot(x_m, y_m, "o", color="#d62728", markersize=7, markerfacecolor="none", label=label)
     for i, (x_m, y_m) in enumerate(reported_survivors(run_id)):
+        route_label = None
+        report_label = None
+        if i == 0:
+            route_label = "shortest route"
+            report_label = "reported (odometry)"
         route = best_route(layout, entrances, gen_maze.cell_of(layout, x_m, y_m))
         if route is not None:
-            xy = [gen_maze.cell_center_m(layout, *cell) for cell in route]
+            xy = [gen_maze.cell_center_m(layout, row, col) for row, col in route]
             ax.plot(
                 [p[0] for p in xy],
                 [p[1] for p in xy],
                 color=plots.PALETTE[0],
                 linewidth=1.5,
                 alpha=0.8,
-                label="shortest route" if i == 0 else None,
+                label=route_label,
             )
             ax.text(x_m, y_m + 0.06, f"{len(route) - 1}", ha="center", fontsize=7, color=plots.PALETTE[0])
-        ax.plot(x_m, y_m, "x", color="#d62728", markersize=7, label="reported (odometry)" if i == 0 else None)
+        ax.plot(x_m, y_m, "x", color="#d62728", markersize=7, label=report_label)
     ax.set_title(
         f"{layout_name}: rescue routes to the reported survivors (numbers = cells)",
         color="#222222",
@@ -117,8 +109,8 @@ def draw(layout_name: str, run_id: str, out_path: Path) -> None:
     plt.close(fig)
 
 
-def main() -> int:
-    """Draw a rescue map per maze from its T3R seed 1 run."""
+def main():
+    """Draw a rescue map per maze from its T3R seed 1 run"""
     out_dir = experiments.RESULTS_DIR / "charts"
     out_dir.mkdir(exist_ok=True)
     for layout_name in ("maze_a", "maze_b", "maze_c"):
