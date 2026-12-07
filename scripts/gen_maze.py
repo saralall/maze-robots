@@ -1,66 +1,57 @@
-"""Generate a Webots maze world (.wbt) from a text layout (an offline tool, not run in Webots).
-
-Layout characters (one character = one 30 cm cell):
-    #  wall                 .  corridor floor
-    S  entrance A: robot 1 starts here facing east
-    <  entrance B: robot 2 starts here facing west
-    R  survivor (red cylinder, found by the camera)
-    H  hazard (black floor tile, found by the floor sensors)
-
-The robots follow the right wall, so the start cells are dead ends and each robot starts
-facing the closed end. The e-pucks get ground sensors and a compass; a Supervisor robot
-runs supervisor_logger.
-
-Usage:
-    uv run python scripts/gen_maze.py worlds/layouts/maze_a.txt worlds/maze_a.wbt
-"""
-
 import argparse
 import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-CELL_SIZE_M = 0.30  # 30 cm corridors: wide enough for two robots to pass
+# 30 cm corridors: wide enough for two robots to pass
+CELL_SIZE_M = 0.30
 WALL_HEIGHT_M = 0.1
 SURVIVOR_RADIUS_M = 0.03
 SURVIVOR_HEIGHT_M = 0.1
-# A survivor in a dead end stands this far (centre) from the right wall: in the lane of
+# a survivor in a dead end stands this far (centre) from the right wall: in the lane of
 # a robot hugging the wall (2.4 cm gap + 3.7 cm body radius), so the front IR stops the
 # robot about 2 cm in front of it. In the cell centre the robot would pass 9 cm beside
 # it and never have it within 15 cm in view. At 6 cm and more the side IR saw the
-# cylinder and the robot drove an extra turn around it.
+# cylinder and the robot drove an extra turn around it
 SURVIVOR_LANE_OFFSET_M = 0.045
-# The floor sensors need the hazard tile to have a bounding object. The e-puck's
+# the floor sensors need the hazard tile to have a bounding object. The e-puck's
 # collision box is only 0.1 mm above the floor, so a 1 mm tile stopped it like a wall:
 # the tile's collision box is sunk into the floor with only its top 0.05 mm above it
-# (at exactly floor level the sensors mostly saw the floor).
+# (at exactly floor level the sensors mostly saw the floor)
 HAZARD_THICKNESS_M = 0.001
 HAZARD_COLLISION_TOP_M = 0.00005
-HAZARD_VISUAL_TOP_M = 0.0005  # drawn a little higher, so it does not flicker with the floor
-TIME_STEP_MS = 32  # the controllers read it back with getBasicTimeStep()
-ROBOT_START_Z_M = 0.0  # the e-puck's origin is at the bottom of its wheels
+# drawn a little higher, so it does not flicker with the floor
+HAZARD_VISUAL_TOP_M = 0.0005
+# the controllers read it back with getBasicTimeStep()
+TIME_STEP_MS = 32
+# the e-puck's origin is at the bottom of its wheels
+ROBOT_START_Z_M = 0.0
 
-# Looks (RGB 0..1), limited by the sensors: the floor stays light and plain (the floor
-# sensors find hazards by darkness; the default chequered floor has dark squares), and
-# nothing but the survivors is red (the camera looks for red).
+# looks (RGB 0..1), limited by the sensors: the floor stays light and plain (the floor
+# sensors find hazards by darkness, the default chequered floor has dark squares), and
+# nothing but the survivors is red (the camera looks for red)
 FLOOR_PARQUET_TYPE = "light strip"
 FLOOR_TEXTURE_SIZE_M = 0.5
-WALL_COLOR = (0.85, 0.82, 0.76)  # light warm plaster
-# Start/exit tile: visual only, no bounding object.
+# light warm plaster
+WALL_COLOR = (0.85, 0.82, 0.76)
+# start/exit tile: visual only, no bounding object
 EXIT_TILE_COLOR = (0.7, 0.9, 0.7)
-EXIT_TILE_HEIGHT_M = 0.0005  # just above the floor, so it does not flicker with it
-ENTRANCE_NAMES = "AB"  # A: robot 1's start, B: robot 2's start
-# Large entrance letter on the start tile, visual only, green (not black like a hazard,
-# not red like a survivor). Runs with the letters gave the same robot logs as without.
+# just above the floor, so it does not flicker with it
+EXIT_TILE_HEIGHT_M = 0.0005
+# A: robot 1's start, B: robot 2's start
+ENTRANCE_NAMES = "AB"
+# large entrance letter on the start tile, visual only, green (not black like a hazard,
+# not red like a survivor). Runs with the letters gave the same robot logs as without
 FLOOR_LETTER_COLOR = (0.0, 0.55, 0.25)
 FLOOR_LETTER_HEIGHT_M = 0.2
 FLOOR_LETTER_WIDTH_M = 0.13
 FLOOR_LETTER_STROKE_M = 0.03
 FLOOR_LETTER_THICKNESS_M = 0.001
-# Start view from the south (north up, as in the layouts and charts), looking down at the
-# maze centre from this many times the maze's larger side; adjust it in the window as needed.
-VIEW_PITCH_RAD = 0.95  # 0 is horizontal
+# start view from the south (north up, as in the layouts and charts), looking down at the
+# maze centre from this many times the maze's larger side, adjust it in the window as needed.
+# 0 is horizontal
+VIEW_PITCH_RAD = 0.95
 VIEW_DISTANCE_FACTOR = 2.0
 
 WALL_CHAR = "#"
@@ -71,14 +62,16 @@ HAZARD_CHAR = "H"
 SECOND_START_CHAR = "<"
 VALID_CHARS = {WALL_CHAR, FLOOR_CHAR, START_CHAR, SECOND_START_CHAR, SURVIVOR_CHAR, HAZARD_CHAR}
 
-# Grid directions as (row step, column step); row 0 is north. Listed counter-clockwise
-# (east, north, west, south), so index + 1 is a left turn and index - 1 a right turn.
+# grid directions as (row step, column step), row 0 is north. Listed counter-clockwise
+# (east, north, west, south), so index + 1 is a left turn and index - 1 a right turn
 DIRECTIONS = ((0, 1), (-1, 0), (0, -1), (1, 0))
 EAST, WEST = 0, 2
 
-ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")  # the supervisor finds the robots by these names
+# the supervisor finds the robots by these names
+ROBOT_DEF_NAMES = ("ROBOT_1", "ROBOT_2")
 SUPERVISOR_CONTROLLER = "supervisor_logger"
-RADIO_CHANNEL = 1  # the scouts' channel; the supervisor listens on it too
+# the scouts' channel, the supervisor listens on it too
+RADIO_CHANNEL = 1
 ROBOT_CONTROLLER = "scout"
 
 WORLD_HEADER = """#VRML_SIM R2025a utf8
@@ -93,24 +86,18 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 """
 
 
-@dataclass(frozen=True)
+@dataclass
 class Layout:
-    """A parsed maze drawing; row 0 is the north edge."""
+    """A parsed maze drawing, row 0 is the north edge"""
 
-    rows: tuple[str, ...]
+    rows: tuple
+    n_rows: int
+    n_cols: int
     cell_size_m: float = CELL_SIZE_M
 
-    @property
-    def n_rows(self) -> int:
-        return len(self.rows)
 
-    @property
-    def n_cols(self) -> int:
-        return len(self.rows[0])
-
-
-def parse_layout(text: str) -> Layout:
-    """Check a layout drawing and turn it into a Layout (ValueError if it is invalid)."""
+def parse_layout(text):
+    """Check a layout drawing and turn it into a Layout (ValueError if it is invalid)"""
     rows = tuple(line.rstrip() for line in text.strip("\n").splitlines())
     if not rows or not rows[0]:
         raise ValueError("layout is empty")
@@ -126,11 +113,12 @@ def parse_layout(text: str) -> Layout:
     n_second = sum(row.count(SECOND_START_CHAR) for row in rows)
     if n_second > 1:
         raise ValueError(f"layout may have at most one second start cell {SECOND_START_CHAR!r}, found {n_second}")
-    return Layout(rows)
+    return Layout(rows, len(rows), len(rows[0]))
 
 
-def cell_center_m(layout: Layout, row: float, col: float) -> tuple[float, float]:
-    """Convert a cell position to world coordinates.
+def cell_center_m(layout, row, col):
+    """
+    Convert a cell position to world coordinates.
 
     The arena is centred on the world origin. Webots uses x = east, y = north,
     z = up, so row 0 (the top line of the drawing) has the largest y.
@@ -140,23 +128,24 @@ def cell_center_m(layout: Layout, row: float, col: float) -> tuple[float, float]
     return x_m, y_m
 
 
-def cell_of(layout: Layout, x_m: float, y_m: float) -> tuple[int, int]:
-    """Return the (row, col) of the cell that contains a world point (inverse of cell_center_m)."""
+def cell_of(layout, x_m, y_m):
+    """Return the (row, col) of the cell that contains a world point (inverse of cell_center_m)"""
     col = round(x_m / layout.cell_size_m + (layout.n_cols - 1) / 2)
     row = round((layout.n_rows - 1) / 2 - y_m / layout.cell_size_m)
     return row, col
 
 
-def wall_runs(layout: Layout) -> list[tuple[int, int, int]]:
-    """Merge neighbouring wall cells in each row into one long wall.
-
+def wall_runs(layout):
+    """
+    Merge neighbouring wall cells in each row into one long wall.
     One box per run instead of one per cell keeps the world file small and
     avoids tiny gaps between boxes that the IR sensors could see through.
     """
-    runs: list[tuple[int, int, int]] = []
+    runs = []
     for row_index, row in enumerate(layout.rows):
-        first_col: int | None = None
-        for col_index, char in enumerate(row + FLOOR_CHAR):  # sentinel closes a run at the row end
+        first_col = None
+        # sentinel closes a run at the row end
+        for col_index, char in enumerate(row + FLOOR_CHAR):
             if char == WALL_CHAR and first_col is None:
                 first_col = col_index
             elif char != WALL_CHAR and first_col is not None:
@@ -165,8 +154,8 @@ def wall_runs(layout: Layout) -> list[tuple[int, int, int]]:
     return runs
 
 
-def cells_with(layout: Layout, char: str) -> list[tuple[int, int]]:
-    """Find every cell with a given character."""
+def cells_with(layout, char):
+    """Find every cell with a given character"""
     return [
         (row_index, col_index)
         for row_index, row in enumerate(layout.rows)
@@ -175,20 +164,20 @@ def cells_with(layout: Layout, char: str) -> list[tuple[int, int]]:
     ]
 
 
-def start_cells(layout: Layout) -> list[tuple[int, int, int]]:
-    """Find the robots' start cells and the direction each robot faces."""
+def start_cells(layout):
+    """Find the robots' start cells and the direction each robot faces"""
     cells = [(r, c, EAST) for r, c in cells_with(layout, START_CHAR)]
     cells += [(r, c, WEST) for r, c in cells_with(layout, SECOND_START_CHAR)]
     return cells
 
 
-def heading_rad(direction: int) -> float:
-    """Convert a DIRECTIONS index to a heading (radians, counter-clockwise from east)."""
+def heading_rad(direction):
+    """Convert a DIRECTIONS index to a heading (radians, counter-clockwise from east)"""
     return direction * math.pi / 2
 
 
-def open_neighbours(layout: Layout, row: int, col: int, blocked: str = WALL_CHAR) -> list[int]:
-    """List the directions in which a cell has a neighbour that is not blocked."""
+def open_neighbours(layout, row, col, blocked=WALL_CHAR):
+    """List the directions in which a cell has a neighbour that is not blocked"""
     found = []
     for index, (d_row, d_col) in enumerate(DIRECTIONS):
         r, c = row + d_row, col + d_col
@@ -197,8 +186,9 @@ def open_neighbours(layout: Layout, row: int, col: int, blocked: str = WALL_CHAR
     return found
 
 
-def right_hand_round_trip(layout: Layout) -> list[tuple[int, int]]:
-    """Simulate the right-hand rule on the grid, from robot 1's start until it is back.
+def right_hand_round_trip(layout):
+    """
+    Simulate the right-hand rule on the grid, from robot 1's start until it is back.
 
     This is what a robot that hugs the right wall does at cell level: in every cell
     it takes the first open way out in the order right, straight, left, back. Hazards
@@ -214,8 +204,10 @@ def right_hand_round_trip(layout: Layout) -> list[tuple[int, int]]:
             raise ValueError("the right-hand walk did not return to the start")
         exits = open_neighbours(layout, row, col, blocked=WALL_CHAR + HAZARD_CHAR)
         if not exits:
-            return path  # a start cell closed on all sides; nothing to drive
-        for turn in (-1, 0, 1, 2):  # right, straight, left, back
+            # a start cell closed on all sides, nothing to drive
+            return path
+        # right, straight, left, back
+        for turn in (-1, 0, 1, 2):
             if (direction + turn) % 4 in exits:
                 direction = (direction + turn) % 4
                 break
@@ -224,44 +216,46 @@ def right_hand_round_trip(layout: Layout) -> list[tuple[int, int]]:
     return path
 
 
-def round_trip_split(layout: Layout) -> tuple[int, int]:
-    """Length of the round trip and of its first part, from entrance A to entrance B."""
+def round_trip_split(layout):
+    """Length of the round trip and of its first part, from entrance A to entrance B"""
     path = right_hand_round_trip(layout)
     second = start_cells(layout)[1:]
     if not second:
         return len(path) - 1, -1
     target = second[0][:2]
-    return len(path) - 1, path.index(target) if target in path else -1
+    if target not in path:
+        return len(path) - 1, -1
+    return len(path) - 1, path.index(target)
 
 
-def _rgb(color: tuple[float, float, float]) -> str:
-    """Format an RGB colour for a Webots file."""
+def rgb(color):
+    """Format an RGB colour for a Webots file"""
     return " ".join(f"{channel:g}" for channel in color)
 
 
-def _box_shape(size_m: tuple[float, float, float], color: tuple[float, float, float]) -> str:
-    """Build a plain, matt coloured box shape (no bounding object)."""
+def box_shape(size_m, color):
+    """Build a plain, matt coloured box shape (no bounding object)"""
     size = " ".join(f"{length:.4f}" for length in size_m)
     return (
-        f"Shape {{ appearance PBRAppearance {{ baseColor {_rgb(color)} roughness 1 metalness 0 }} "
+        f"Shape {{ appearance PBRAppearance {{ baseColor {rgb(color)} roughness 1 metalness 0 }} "
         f"geometry Box {{ size {size} }} }}"
     )
 
 
-def _wall_node(layout: Layout, index: int, run: tuple[int, int, int]) -> str:
-    """Build the Webots text for one wall run."""
+def wall_node(layout, index, run):
+    """Build the Webots text for one wall run"""
     row, first_col, last_col = run
     n_cells = last_col - first_col + 1
     x_m, y_m = cell_center_m(layout, row, (first_col + last_col) / 2)
     size = f"{n_cells * layout.cell_size_m:.4f} {layout.cell_size_m:.4f} {WALL_HEIGHT_M:.4f}"
-    # A box stretches its texture over each whole face, so the texture is
-    # repeated once per cell to keep the plaster grain the same on every wall.
+    # a box stretches its texture over each whole face, so the texture is
+    # repeated once per cell to keep the plaster grain the same on every wall
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {WALL_HEIGHT_M / 2:.4f}
   children [
     Shape {{
       appearance Roughcast {{
-        colorOverride {_rgb(WALL_COLOR)}
+        colorOverride {rgb(WALL_COLOR)}
         textureTransform TextureTransform {{
           scale {n_cells} 1
         }}
@@ -279,10 +273,9 @@ def _wall_node(layout: Layout, index: int, run: tuple[int, int, int]) -> str:
 """
 
 
-def survivor_position_m(
-    layout: Layout, row: int, col: int, lane_offset_m: float = SURVIVOR_LANE_OFFSET_M
-) -> tuple[float, float]:
-    """Where the survivor cylinder of a cell stands.
+def survivor_position_m(layout, row, col, lane_offset_m=SURVIVOR_LANE_OFFSET_M):
+    """
+    Where the survivor cylinder of a cell stands.
 
     In a dead end (a cell with one open neighbour) the cylinder stands against the
     end wall, SURVIVOR_LANE_OFFSET_M from the wall that is on the robot's right as
@@ -293,18 +286,20 @@ def survivor_position_m(
     exits = open_neighbours(layout, row, col)
     if len(exits) != 1:
         return x_m, y_m
-    # Driving direction into the dead end, as a world vector (x east, y north).
+    # driving direction into the dead end, as a world vector (x east, y north)
     d_row, d_col = DIRECTIONS[(exits[0] + 2) % 4]
     ahead_x, ahead_y = d_col, -d_row
-    right_x, right_y = ahead_y, -ahead_x  # a quarter turn clockwise
+    # a quarter turn clockwise
+    right_x, right_y = ahead_y, -ahead_x
     half_m = layout.cell_size_m / 2
-    forward_m = half_m - SURVIVOR_RADIUS_M  # touching the end wall
+    # touching the end wall
+    forward_m = half_m - SURVIVOR_RADIUS_M
     sideways_m = half_m - lane_offset_m
     return x_m + ahead_x * forward_m + right_x * sideways_m, y_m + ahead_y * forward_m + right_y * sideways_m
 
 
-def _survivor_node(layout: Layout, index: int, row: int, col: int) -> str:
-    """Build the Webots text for one survivor (red cylinder)."""
+def survivor_node(layout, index, row, col):
+    """Build the Webots text for one survivor (red cylinder)"""
     x_m, y_m = survivor_position_m(layout, row, col)
     geometry = f"Cylinder {{\n        height {SURVIVOR_HEIGHT_M:.4f}\n        radius {SURVIVOR_RADIUS_M:.4f}\n      }}"
     return f"""Solid {{
@@ -325,12 +320,12 @@ def _survivor_node(layout: Layout, index: int, row: int, col: int) -> str:
 """
 
 
-def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
-    """Build the Webots text for one hazard (black floor tile)."""
+def hazard_node(layout, index, row, col):
+    """Build the Webots text for one hazard (black floor tile)"""
     x_m, y_m = cell_center_m(layout, row, col)
     size = f"{layout.cell_size_m:.4f} {layout.cell_size_m:.4f} {HAZARD_THICKNESS_M:.4f}"
-    # Each box is moved down so that its top surface ends at the wanted height;
-    # the part below the floor is hidden and harmless.
+    # each box is moved down so that its top surface ends at the wanted height,
+    # the part below the floor is hidden and harmless
     visual_z_m = HAZARD_VISUAL_TOP_M - HAZARD_THICKNESS_M / 2
     collision_z_m = HAZARD_COLLISION_TOP_M - HAZARD_THICKNESS_M / 2
     return f"""Solid {{
@@ -365,9 +360,9 @@ def _hazard_node(layout: Layout, index: int, row: int, col: int) -> str:
 """
 
 
-def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
-    """Build the pale green floor tile that marks one robot's start/exit cell.
-
+def exit_tile_node(layout, index, row, col):
+    """
+    Build the pale green floor tile that marks one robot's start/exit cell.
     Each start cell gets its own tile: the two entrances are far apart, and one
     tile around both would also cover the walls and corridors between them.
     """
@@ -376,26 +371,29 @@ def _exit_tile_node(layout: Layout, index: int, row: int, col: int) -> str:
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {EXIT_TILE_HEIGHT_M / 2:.4f}
   children [
-    {_box_shape(size_m, EXIT_TILE_COLOR)}
+    {box_shape(size_m, EXIT_TILE_COLOR)}
   ]
   name "exit_tile_{index}"
 }}
 """
 
 
-def _letter_strokes(letter: str, w: float, h: float, s: float) -> list[tuple[float, float, float, float, float]]:
-    """An entrance letter (A or B) of width w, height h and stroke s as bars.
+def letter_strokes(letter, w, h, s):
+    """
+    An entrance letter (A or B) of width w, height h and stroke s as bars.
 
     Webots has no text node, so a letter is drawn from thin boxes. Each bar is
     (centre_x_m, centre_up_m, length_m, thickness_m, angle_rad clockwise as the reader sees it).
     """
     top, bottom, left, right = h / 2 - s / 2, -h / 2 + s / 2, -w / 2 + s / 2, w / 2 - s / 2
-    upright = -math.pi / 2  # a bar turned a quarter turn clockwise stands upright
-    # The legs of the A run from the bottom corners to the top middle.
+    # a bar turned a quarter turn clockwise stands upright
+    upright = -math.pi / 2
+    # the legs of the A run from the bottom corners to the top middle
     leg, leg_slope = math.hypot(w / 2, h) - s / 2, math.atan2(h, w / 2)
-    # The B is a block letter: a full bar on the left, three cross bars, and two
+    # the B is a block letter: a full bar on the left, three cross bars, and two
     # short bars on the right with notched corners, so it reads as B and not as 8.
-    half = (h - 3 * s) / 2  # height of each of the B's two openings
+    # height of each of the B's two openings
+    half = (h - 3 * s) / 2
     strokes = {
         "A": [(-w / 4, 0.0, leg, s, -leg_slope), (w / 4, 0.0, leg, s, leg_slope), (0.0, -h / 8, 0.6 * w, s, 0.0)],
         "B": [
@@ -410,22 +408,23 @@ def _letter_strokes(letter: str, w: float, h: float, s: float) -> list[tuple[flo
     return strokes[letter]
 
 
-def _floor_letter_node(layout: Layout, index: int, row: int, col: int) -> str:
-    """Build the large entrance letter (A or B) lying on one start tile."""
+def floor_letter_node(layout, index, row, col):
+    """Build the large entrance letter (A or B) lying on one start tile"""
     if layout.cell_size_m < FLOOR_LETTER_HEIGHT_M:
-        return ""  # the letter would stick out of the start cell
+        # the letter would stick out of the start cell
+        return ""
     x_m, y_m = cell_center_m(layout, row, col)
-    strokes = _letter_strokes(ENTRANCE_NAMES[index], FLOOR_LETTER_WIDTH_M, FLOOR_LETTER_HEIGHT_M, FLOOR_LETTER_STROKE_M)
+    strokes = letter_strokes(ENTRANCE_NAMES[index], FLOOR_LETTER_WIDTH_M, FLOOR_LETTER_HEIGHT_M, FLOOR_LETTER_STROKE_M)
     children = []
-    # Seen from above with north up, the letter's "up" is north (+y) and its right
-    # is east (+x); a clockwise turn for that reader is a turn by -angle about z.
+    # seen from above with north up, the letter's "up" is north (+y) and its right
+    # is east (+x), a clockwise turn for that reader is a turn by -angle about z
     for bar_x_m, bar_y_m, length_m, thick_m, angle_rad in strokes:
-        bar = _box_shape((length_m, thick_m, FLOOR_LETTER_THICKNESS_M), FLOOR_LETTER_COLOR)
+        bar = box_shape((length_m, thick_m, FLOOR_LETTER_THICKNESS_M), FLOOR_LETTER_COLOR)
         children.append(
             f"Pose {{ translation {bar_x_m:.4f} {bar_y_m:.4f} 0 rotation 0 0 1 {-angle_rad:.4f} children [ {bar} ] }}"
         )
     body = "\n    ".join(children)
-    # Just above the start tile, so the two do not flicker.
+    # just above the start tile, so the two do not flicker
     z_m = EXIT_TILE_HEIGHT_M + FLOOR_LETTER_THICKNESS_M / 2
     return f"""Solid {{
   translation {x_m:.4f} {y_m:.4f} {z_m:.4f}
@@ -437,8 +436,9 @@ def _floor_letter_node(layout: Layout, index: int, row: int, col: int) -> str:
 """
 
 
-def view_rotation(yaw_rad: float, pitch_rad: float) -> tuple[tuple[float, float, float], float]:
-    """Return the Webots rotation (axis, angle) of a camera with a given yaw and pitch.
+def view_rotation(yaw_rad, pitch_rad):
+    """
+    Return the Webots rotation (axis, angle) of a camera with a given yaw and pitch.
 
     A Webots camera looks along its own x axis with z up. The view is a turn of
     yaw_rad about the vertical z axis (0 = looking east, pi/2 = north), followed
@@ -454,27 +454,31 @@ def view_rotation(yaw_rad: float, pitch_rad: float) -> tuple[tuple[float, float,
     )
     norm = math.sqrt(sum(a * a for a in axis))
     if norm == 0.0:
-        return (0.0, 0.0, 1.0), 0.0  # no rotation at all; any axis will do
+        # no rotation at all, any axis will do
+        return (0.0, 0.0, 1.0), 0.0
     return (axis[0] / norm, axis[1] / norm, axis[2] / norm), 2 * math.acos(w)
 
 
-def _viewpoint_node(layout: Layout) -> str:
-    """The start view: from the south, looking north and down at the maze centre."""
-    axis, angle_rad = view_rotation(math.pi / 2, VIEW_PITCH_RAD)  # yaw pi/2 = looking north
+def viewpoint_node(layout):
+    """The start view: from the south, looking north and down at the maze centre"""
+    # yaw pi/2 = looking north
+    axis, angle_rad = view_rotation(math.pi / 2, VIEW_PITCH_RAD)
     distance_m = VIEW_DISTANCE_FACTOR * max(layout.n_cols, layout.n_rows) * layout.cell_size_m
     y_m, z_m = -distance_m * math.cos(VIEW_PITCH_RAD), distance_m * math.sin(VIEW_PITCH_RAD)
     orientation = " ".join(f"{a:.6f}" for a in axis)
     return f"Viewpoint {{\n  orientation {orientation} {angle_rad:.6f}\n  position 0 {y_m:.4f} {z_m:.4f}\n}}\n"
 
 
-def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: float = 0.0) -> str:
-    """One e-puck with ground sensors and a compass added (emitter and receiver are built in).
-
-    Webots needs unique robot names; the scout takes its id from the name (robot_1, robot_2).
+def epuck_node(layout, def_name, row, col, heading_rad=0.0):
+    """
+    One e-puck with ground sensors and a compass added (emitter and receiver are built in).
+    Webots needs unique robot names, the scout takes its id from the name (robot_1, robot_2).
     """
     x_m, y_m = cell_center_m(layout, row, col)
-    # No rotation line for the usual east-facing start, so existing worlds do not change.
-    rotation = f"  rotation 0 0 1 {heading_rad:.4f}\n" if heading_rad else ""
+    # no rotation line for the usual east-facing start, so existing worlds do not change
+    rotation = ""
+    if heading_rad:
+        rotation = f"  rotation 0 0 1 {heading_rad:.4f}\n"
     return f"""DEF {def_name} E-puck {{
   translation {x_m:.4f} {y_m:.4f} {ROBOT_START_Z_M:.4f}
 {rotation}  name "{def_name.lower()}"
@@ -492,14 +496,14 @@ def _epuck_node(layout: Layout, def_name: str, row: int, col: int, heading_rad: 
 """
 
 
-def build_world(layout: Layout) -> str:
-    """Create the full .wbt file text for a layout."""
+def build_world(layout):
+    """Create the full .wbt file text for a layout"""
     width_m = layout.n_cols * layout.cell_size_m
     depth_m = layout.n_rows * layout.cell_size_m
     parts = [
         WORLD_HEADER,
         f"WorldInfo {{\n  basicTimeStep {TIME_STEP_MS}\n}}\n",
-        _viewpoint_node(layout),
+        viewpoint_node(layout),
         "TexturedBackground {\n}\n",
         "TexturedBackgroundLight {\n}\n",
         (
@@ -509,17 +513,20 @@ def build_world(layout: Layout) -> str:
             f"  wallHeight {WALL_HEIGHT_M:.4f}\n}}\n"
         ),
     ]
-    parts += [_wall_node(layout, i, run) for i, run in enumerate(wall_runs(layout))]
-    parts += [_survivor_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, SURVIVOR_CHAR))]
-    parts += [_hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
+    parts += [wall_node(layout, i, run) for i, run in enumerate(wall_runs(layout))]
+    parts += [survivor_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, SURVIVOR_CHAR))]
+    parts += [hazard_node(layout, i, r, c) for i, (r, c) in enumerate(cells_with(layout, HAZARD_CHAR))]
     starts = start_cells(layout)
-    parts += [_exit_tile_node(layout, i, r, c) for i, (r, c, _) in enumerate(starts)]
-    parts += [letter for i, (r, c, _) in enumerate(starts) if (letter := _floor_letter_node(layout, i, r, c))]
+    parts += [exit_tile_node(layout, i, r, c) for i, (r, c, _) in enumerate(starts)]
+    for i, (r, c, _) in enumerate(starts):
+        letter = floor_letter_node(layout, i, r, c)
+        if letter:
+            parts.append(letter)
     for name, (r, c, direction) in zip(ROBOT_DEF_NAMES, starts, strict=False):
-        parts.append(_epuck_node(layout, name, r, c, heading_rad(direction)))
-    # The Supervisor is a robot without a body that can read every true position.
-    # Its receiver hears the scouts' radio (channel 1) for the demo overlay; each
-    # receiver gets its own copy of a packet, so the robots lose nothing.
+        parts.append(epuck_node(layout, name, r, c, heading_rad(direction)))
+    # the Supervisor is a robot without a body that can read every true position.
+    # Its receiver hears the scouts' radio (channel 1) for the demo overlay, each
+    # receiver gets its own copy of a packet, so the robots lose nothing
     parts.append(
         f'Robot {{\n  name "supervisor"\n  controller "{SUPERVISOR_CONTROLLER}"\n  supervisor TRUE\n'
         f"  children [\n    Receiver {{\n      channel {RADIO_CHANNEL}\n    }}\n  ]\n}}\n"
@@ -527,7 +534,7 @@ def build_world(layout: Layout) -> str:
     return "\n".join(parts)
 
 
-def main(argv: list[str]) -> int:
+def main(argv):
     parser = argparse.ArgumentParser(description="Generate a Webots world from a text layout.")
     parser.add_argument("layout", help="layout .txt file")
     parser.add_argument("world", help=".wbt file to write")

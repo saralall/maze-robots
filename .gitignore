@@ -240,5 +240,3 @@ results/true_*.csv
 results/scout_*.csv
 results/reports_*.csv
 results/survivors_*.csv
-# Screenshots from scripts/capture.py
-results/screens/

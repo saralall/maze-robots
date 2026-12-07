@@ -1,32 +1,27 @@
-"""Motion layer of the scout: the right-hand-rule wall follower and wheel odometry.
-
-Pure Python (no devices): sensor readings in, wheel speeds and an estimated pose out.
-"""
-
 import math
-from collections import deque
 from dataclasses import dataclass
 from enum import StrEnum
 
 import config
 
-# e-puck geometry, from the Webots PROTO.
+# e-puck wheel size, distance between the wheels and top wheel speed
 WHEEL_RADIUS_M = 0.0205
 AXLE_TRACK_M = 0.052
 MAX_WHEEL_SPEED_RAD_S = 6.28
 
+# numbers of the IR sensors used: ps0 front right, ps2 right, ps7 front left
 PS_FRONT_RIGHT, PS_RIGHT, PS_FRONT_LEFT = 0, 2, 7
-# Right-wall readings kept for the "wall lost" test: 3 from before and 2 from now.
+# right-wall readings kept to spot an opening: 3 older ones and the 2 newest
 HISTORY_LEN = 5
 HISTORY_BEFORE = 3
-# Readings averaged for the lane error, to take the IR noise (about +-4) out of it.
+# readings averaged for the gap to the wall, to smooth out the IR noise
 SMOOTHING_LEN = 2
 QUARTER_TURN_RAD = math.pi / 2
 
 
-@dataclass(frozen=True)
+@dataclass
 class Pose:
-    """Pose in the shared world frame: x east and y north in metres, heading counter-clockwise from east."""
+    """Pose in the shared world frame: x east and y north in metres, heading counter-clockwise from east"""
 
     x: float
     y: float
@@ -34,6 +29,8 @@ class Pose:
 
 
 class FollowerState(StrEnum):
+    """What the wall follower is doing: following, or one of its manoeuvres"""
+
     FOLLOW = "FOLLOW"
     PASS_OPENING = "PASS_OPENING"
     TURN = "TURN"
@@ -41,9 +38,9 @@ class FollowerState(StrEnum):
     CROSS = "CROSS"
 
 
-@dataclass(frozen=True)
+@dataclass
 class Sensors:
-    """One step of readings. travelled_m is the signed path length from odometry (reversing subtracts)."""
+    """One step of readings, travelled_m is the signed path length from odometry (reversing subtracts)"""
 
     t_s: float
     ps: tuple[float, ...]
@@ -52,119 +49,124 @@ class Sensors:
     travelled_m: float
 
 
-def wrap_angle(angle_rad: float) -> float:
-    """Wrap an angle into [-pi, pi)."""
+def wrap_angle(angle_rad):
+    """Wrap an angle into [-pi, pi)"""
     return (angle_rad + math.pi) % (2 * math.pi) - math.pi
 
 
-def snap_to_quarter_turn(angle_rad: float) -> float:
-    """Round a heading to the nearest multiple of 90 degrees (the corridors run along the axes)."""
+def snap_to_quarter_turn(angle_rad):
+    """Round a heading to the nearest multiple of 90 degrees (the corridors run along the axes)"""
     return wrap_angle(round(angle_rad / QUARTER_TURN_RAD) * QUARTER_TURN_RAD)
 
 
-def heading_from_compass(values: list[float] | tuple[float, ...]) -> float:
-    # In these worlds the compass reads (0, 1) facing east and (1, 0) facing north
-    # (checked in Webots R2025a), so the heading is atan2(x, y).
+def heading_from_compass(values):
+    """Heading in radians from the compass values, in these worlds the compass reads (0, 1) facing east"""
     return math.atan2(values[0], values[1])
 
 
-def clip(value: float, limit: float) -> float:
+def clip(value, limit):
     return max(-limit, min(limit, value))
 
 
-def mean(values: list[float] | deque[float]) -> float:
+def mean(values):
     return sum(values) / len(values)
 
 
 class WallFollower:
-    """The right-hand-rule wall follower; in a maze without loops it visits every corridor.
+    """
+    The right-hand-rule wall follower, in a maze without loops it visits every corridor.
 
-    Follow the right wall at a fixed gap; front blocked: turn left; opening on the right:
-    drive on a little and turn right; hazard: back off, turn left, cross, turn left (a
+    Follow the right wall at a fixed gap. Front blocked: turn left. Opening on the right:
+    drive on a little and turn right. Hazard: back off, turn left, cross, turn left (a
     U-turn onto the other wall). Call update() once per simulation step.
+
+    nominal_rad is the corridor direction the robot is aligned with, set by the first compass
+    reading and after every turn. hazard_uturn is true from the back-off until the robot
+    follows a wall again. turnarounds counts dead-end turnarounds (see count_turnaround).
     """
 
-    def __init__(self) -> None:
+    def __init__(self):
         self.state = FollowerState.FOLLOW
-        self._nominal_rad: float | None = None  # the corridor direction the robot is aligned with
-        self._right: deque[float] = deque(maxlen=HISTORY_LEN)  # recent ps2 readings
-        self._state_since_s = 0.0
-        self._travel_at_entry_m = 0.0
-        self._settled_at_m = 0.0  # travelled_m at the end of the last manoeuvre
-        self._turn_target_rad = 0.0
-        self._turn_after = FollowerState.FOLLOW
-        self._turn_confirmed = 0
-        self._hazard_steps = 0  # low floor readings in a row
-        self.hazard_uturn = False  # from the back-off until the robot follows a wall again
-        self.turnarounds = 0  # dead-end turnarounds so far (see _count_turnaround)
-        # travelled_m at the end of the last "front blocked" left turn, or None if the
-        # last turn was another kind.
-        self._last_left_turn_end_m: float | None = None
-        self._front_left_turn = False
+        self.nominal_rad = 0.0
+        self.first_step = True
+        self.right = []
+        self.state_since_s = 0.0
+        self.travel_at_entry_m = 0.0
+        self.settled_at_m = 0.0
+        self.turn_target_rad = 0.0
+        self.turn_after = FollowerState.FOLLOW
+        self.turn_confirmed = 0
+        self.hazard_steps = 0
+        self.hazard_uturn = False
+        self.turnarounds = 0
+        self.last_left_turn_end_m = None
+        self.front_left_turn = False
 
-    def update(self, s: Sensors) -> tuple[float, float]:
-        """Return the (left, right) wheel speeds in rad/s for this step."""
-        if self._nominal_rad is None:
-            self._nominal_rad = snap_to_quarter_turn(s.heading_rad)
-        self._right.append(s.ps[PS_RIGHT])
+    def update(self, sensors):
+        """Return the (left, right) wheel speeds in rad/s for this step"""
+        if self.first_step:
+            self.nominal_rad = snap_to_quarter_turn(sensors.heading_rad)
+            self.first_step = False
+        self.right.append(sensors.ps[PS_RIGHT])
+        if len(self.right) > HISTORY_LEN:
+            self.right.pop(0)
         match self.state:
             case FollowerState.FOLLOW:
-                return self._follow(s)
+                return self.follow(sensors)
             case FollowerState.PASS_OPENING:
-                return self._pass_opening(s)
+                return self.pass_opening(sensors)
             case FollowerState.TURN:
-                return self._turn(s)
+                return self.turn(sensors)
             case FollowerState.BACK_OFF:
-                return self._back_off(s)
+                return self.back_off(sensors)
             case FollowerState.CROSS:
-                return self._cross(s)
+                return self.cross(sensors)
 
-    @property
-    def nominal_rad(self) -> float:
-        assert self._nominal_rad is not None
-        return self._nominal_rad
-
-    def _enter(self, state: FollowerState, s: Sensors) -> tuple[float, float]:
-        """Change state and stop the wheels for this step."""
+    def enter(self, state, sensors):
+        """Change state and stop the wheels for this step"""
         self.state = state
         if state == FollowerState.BACK_OFF:
             self.hazard_uturn = True
         elif state == FollowerState.FOLLOW:
             self.hazard_uturn = False
-        self._state_since_s = s.t_s
-        self._travel_at_entry_m = s.travelled_m
+        self.state_since_s = sensors.t_s
+        self.travel_at_entry_m = sensors.travelled_m
         return 0.0, 0.0
 
-    def _timed_out(self, s: Sensors) -> bool:
-        """A manoeuvre that takes too long (e.g. a blocked wheel) ends anyway."""
-        return s.t_s - self._state_since_s > config.MANOEUVRE_TIMEOUT_S
+    def timed_out(self, sensors):
+        """A manoeuvre that takes too long (e.g. a blocked wheel) ends anyway"""
+        return sensors.t_s - self.state_since_s > config.MANOEUVRE_TIMEOUT_S
 
-    def _drive(self, speed_m_s: float, steer_m_s: float) -> tuple[float, float]:
-        """Wheel speeds in rad/s for a forward speed and a steering amount (positive steers right)."""
+    def drive(self, speed_m_s, steer_m_s):
+        """Wheel speeds in rad/s for a forward speed and a steering amount (positive steers right)"""
         left = (speed_m_s + steer_m_s) / WHEEL_RADIUS_M
         right = (speed_m_s - steer_m_s) / WHEEL_RADIUS_M
         return clip(left, MAX_WHEEL_SPEED_RAD_S), clip(right, MAX_WHEEL_SPEED_RAD_S)
 
-    def _heading_hold(self, s: Sensors, aim_right_rad: float = 0.0) -> float:
-        """Steering in m/s back to the corridor direction (or aim_right_rad to the right of it)."""
-        error = wrap_angle(s.heading_rad - (self.nominal_rad - aim_right_rad))
+    def heading_hold(self, sensors, aim_right_rad=0.0):
+        """Steering in m/s back to the corridor direction (or aim_right_rad to the right of it)"""
+        error = wrap_angle(sensors.heading_rad - (self.nominal_rad - aim_right_rad))
         return config.HEADING_GAIN_M_S_PER_RAD * error
 
-    def _front_blocked(self, s: Sensors) -> bool:
-        return max(s.ps[PS_FRONT_RIGHT], s.ps[PS_FRONT_LEFT]) > config.FRONT_BLOCKED_IR
+    def front_blocked(self, sensors):
+        return max(sensors.ps[PS_FRONT_RIGHT], sensors.ps[PS_FRONT_LEFT]) > config.FRONT_BLOCKED_IR
 
-    def _right_wall_lost(self) -> bool:
-        # A robot drifting away from the wall reads 105, 90, 76, 67 over many steps; an
-        # opening drops from about the target to "nothing" within one step. So the mean
-        # of the last two readings is compared with the three before them.
-        if len(self._right) < HISTORY_LEN:
+    def right_wall_lost(self):
+        """
+        True at an opening on the right: the right IR reading drops sharply.
+
+        A robot drifting away from the wall loses it slowly, over many steps. At an opening
+        the reading drops to "nothing" within one step. So the mean of the two newest
+        readings is compared with the three before them.
+        """
+        if len(self.right) < HISTORY_LEN:
             return False
-        before = mean(list(self._right)[:HISTORY_BEFORE])
-        now = mean(list(self._right)[HISTORY_BEFORE:])
+        before = mean(self.right[:HISTORY_BEFORE])
+        now = mean(self.right[HISTORY_BEFORE:])
         return before >= config.RIGHT_WAS_SEEN_IR and now < config.RIGHT_LOST_IR
 
-    def _correction(self, error_ir: float) -> float:
-        """Steering in m/s for a lane error in IR counts (positive: steer right)."""
+    def correction(self, error_ir):
+        """Steering in m/s for a lane error in IR counts (positive: steer right), P or bang-bang"""
         if config.MODE == "bang_bang":
             if error_ir > config.BANG_BANG_DEADBAND_IR:
                 return config.BANG_BANG_STEER_M_S
@@ -173,124 +175,152 @@ class WallFollower:
             return 0.0
         return clip(config.P_GAIN_M_S_PER_IR * error_ir, config.STEER_LIMIT_M_S)
 
-    def _lane_steering(self, s: Sensors) -> float:
-        """Steering in m/s that keeps the gap to the right wall (positive: steer right)."""
-        right = mean(list(self._right)[-SMOOTHING_LEN:])
+    def lane_steering(self, sensors):
+        """
+        Steering in m/s that keeps the gap to the right wall (positive: steer right).
+
+        A reading above the target means too close to the wall, so the robot steers left.
+        With no wall in reach it aims a little right of the corridor and closes in on the
+        wall slowly instead of hitting it. In P mode the compass heading error is added as
+        damping (the D of the PD controller): it reacts before the IR error grows, so the
+        robot does not swing about the target.
+        """
+        right = mean(self.right[-SMOOTHING_LEN:])
         if right < config.WALL_SEEN_IR:
-            # No wall in reach: aim a little right of the corridor, so the robot closes in
-            # on the wall slowly instead of hitting it.
-            return clip(self._heading_hold(s, config.FIND_WALL_ANGLE_RAD), config.STEER_LIMIT_M_S)
-        # A reading above the target means too close to the wall: steer left.
-        steer = -self._correction(right - config.RIGHT_TARGET_IR)
+            return clip(self.heading_hold(sensors, config.FIND_WALL_ANGLE_RAD), config.STEER_LIMIT_M_S)
+        steer = -self.correction(right - config.RIGHT_TARGET_IR)
         if config.MODE == "p":
-            # Damping (the D of the PD controller): the compass heading error reacts before
-            # the IR error grows, so the robot does not swing about the target.
-            steer += self._heading_hold(s)
+            steer += self.heading_hold(sensors)
         return clip(steer, config.STEER_LIMIT_M_S)
 
-    def _follow(self, s: Sensors) -> tuple[float, float]:
-        # The events in order of importance: hazard, wall ahead, opening on the right.
-        # One low floor reading can be a dip while accelerating (the robot pitches
-        # forward), so only several low readings in a row count as a hazard.
-        self._hazard_steps = self._hazard_steps + 1 if min(s.gs) < config.HAZARD_GS_BELOW else 0
-        if self._hazard_steps >= config.HAZARD_CONFIRM_STEPS:
-            self._hazard_steps = 0
-            self._right.clear()
-            return self._enter(FollowerState.BACK_OFF, s)
-        if self._front_blocked(s):
-            if abs(wrap_angle(s.heading_rad - self.nominal_rad)) > config.FRONT_ALIGNED_TOLERANCE_RAD:
-                # Not a wall across the corridor: the robot came at a side wall at an angle.
-                return self._start_turn(s, self.nominal_rad, FollowerState.FOLLOW)
-            return self._start_turn(s, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.FOLLOW, front_left=True)
-        if self._right_wall_lost() and s.travelled_m - self._settled_at_m >= config.SETTLE_DISTANCE_M:
-            return self._enter(FollowerState.PASS_OPENING, s)
-        return self._drive(config.CRUISE_SPEED_M_S, self._lane_steering(s))
+    def follow(self, sensors):
+        """
+        Follow the right wall, reacting to a hazard, a wall ahead or an opening on the right, in that order.
 
-    def _pass_opening(self, s: Sensors) -> tuple[float, float]:
-        # Drive on until the robot's centre is beside the middle of the new lane, then turn right.
-        driven = s.travelled_m - self._travel_at_entry_m
-        if driven >= config.PASS_DISTANCE_M or self._front_blocked(s) or self._timed_out(s):
-            return self._start_turn(s, self.nominal_rad - QUARTER_TURN_RAD, FollowerState.FOLLOW)
-        return self._drive(config.CRUISE_SPEED_M_S, self._heading_hold(s))
+        One dark floor reading can be a dip while the robot speeds up (it tips forward), so
+        only several dark readings in a row count as a hazard. A wall ahead while the robot
+        is not straight in the corridor is a side wall met at an angle: the robot only turns
+        back to the corridor direction.
+        """
+        if min(sensors.gs) < config.HAZARD_GS_BELOW:
+            self.hazard_steps += 1
+        else:
+            self.hazard_steps = 0
+        if self.hazard_steps >= config.HAZARD_CONFIRM_STEPS:
+            self.hazard_steps = 0
+            self.right.clear()
+            return self.enter(FollowerState.BACK_OFF, sensors)
+        if self.front_blocked(sensors):
+            if abs(wrap_angle(sensors.heading_rad - self.nominal_rad)) > config.FRONT_ALIGNED_TOLERANCE_RAD:
+                return self.start_turn(sensors, self.nominal_rad, FollowerState.FOLLOW)
+            return self.start_turn(sensors, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.FOLLOW, front_left=True)
+        if self.right_wall_lost() and sensors.travelled_m - self.settled_at_m >= config.SETTLE_DISTANCE_M:
+            return self.enter(FollowerState.PASS_OPENING, sensors)
+        return self.drive(config.CRUISE_SPEED_M_S, self.lane_steering(sensors))
 
-    def _start_turn(
-        self, s: Sensors, target_rad: float, after: FollowerState, front_left: bool = False
-    ) -> tuple[float, float]:
-        """Begin turning in place to target_rad. front_left marks a left turn at a wall across the corridor."""
-        self._turn_target_rad = wrap_angle(target_rad)
-        self._turn_after = after
-        self._turn_confirmed = 0
-        self._front_left_turn = front_left
-        # Readings from before and after a turn are not "in a row".
-        self._hazard_steps = 0
-        return self._enter(FollowerState.TURN, s)
+    def pass_opening(self, sensors):
+        """Drive on until the robot's centre is beside the middle of the new lane, then turn right"""
+        driven = sensors.travelled_m - self.travel_at_entry_m
+        if driven >= config.PASS_DISTANCE_M or self.front_blocked(sensors) or self.timed_out(sensors):
+            return self.start_turn(sensors, self.nominal_rad - QUARTER_TURN_RAD, FollowerState.FOLLOW)
+        return self.drive(config.CRUISE_SPEED_M_S, self.heading_hold(sensors))
 
-    def _turn(self, s: Sensors) -> tuple[float, float]:
-        error = wrap_angle(self._turn_target_rad - s.heading_rad)
-        self._turn_confirmed = self._turn_confirmed + 1 if abs(error) < config.TURN_TOLERANCE_RAD else 0
-        if self._turn_confirmed >= config.TURN_CONFIRM_STEPS or self._timed_out(s):
-            self._nominal_rad = snap_to_quarter_turn(self._turn_target_rad)
-            self._settled_at_m = s.travelled_m
-            self._count_turnaround(s)
-            self._right.clear()
-            return self._enter(self._turn_after, s)
-        # Fast for large errors, slow near the target, never below TURN_MIN so it always arrives.
+    def start_turn(self, sensors, target_rad, after, front_left=False):
+        """
+        Begin turning in place to target_rad, front_left marks a left turn at a wall across the corridor.
+        The hazard count restarts, because readings from before and after a turn are not "in a row".
+        """
+        self.turn_target_rad = wrap_angle(target_rad)
+        self.turn_after = after
+        self.turn_confirmed = 0
+        self.front_left_turn = front_left
+        self.hazard_steps = 0
+        return self.enter(FollowerState.TURN, sensors)
+
+    def turn(self, sensors):
+        """
+        Turn in place towards the target heading, then go on to the next follower state.
+
+        The turn speed is fast for large errors and slow near the target, but never below
+        TURN_MIN_RAD_S, so the turn always arrives. A positive error is a left turn: left
+        wheel back, right wheel forward.
+        """
+        error = wrap_angle(self.turn_target_rad - sensors.heading_rad)
+        if abs(error) < config.TURN_TOLERANCE_RAD:
+            self.turn_confirmed += 1
+        else:
+            self.turn_confirmed = 0
+        if self.turn_confirmed >= config.TURN_CONFIRM_STEPS or self.timed_out(sensors):
+            self.nominal_rad = snap_to_quarter_turn(self.turn_target_rad)
+            self.settled_at_m = sensors.travelled_m
+            self.count_turnaround(sensors)
+            self.right.clear()
+            return self.enter(self.turn_after, sensors)
         speed = max(min(abs(config.TURN_GAIN_RAD_S_PER_RAD * error), config.TURN_MAX_RAD_S), config.TURN_MIN_RAD_S)
         speed = math.copysign(speed, error)
-        return -speed, speed  # positive error = left turn: left wheel back, right wheel forward
+        return -speed, speed
 
-    def _count_turnaround(self, s: Sensors) -> None:
-        # Dead-end turnaround: in a dead end the robot turns left at the end wall, drives
-        # about 18 cm across and turns left again. Two left turns at maze corners are at
-        # least a wall length apart, so two "front blocked" left turns less than
-        # TURNAROUND_MAX_DRIVE_M apart mean a dead end. The scout uses this to notice
-        # arriving at an entrance.
-        if not self._front_left_turn:
-            self._last_left_turn_end_m = None  # a right turn or a hazard turn breaks the pair
+    def count_turnaround(self, sensors):
+        """
+        Count a dead-end turnaround: two "front blocked" left turns close together.
+
+        In a dead end the robot turns left at the end wall, drives about 18 cm across and
+        turns left again. Two left turns at maze corners are at least a wall length apart,
+        so two such turns less than TURNAROUND_MAX_DRIVE_M apart mean a dead end. Any other
+        turn breaks the pair. The scout uses this to notice arriving at an entrance.
+        """
+        if not self.front_left_turn:
+            self.last_left_turn_end_m = None
             return
-        previous = self._last_left_turn_end_m
-        if previous is not None and s.travelled_m - previous < config.TURNAROUND_MAX_DRIVE_M:
+        previous = self.last_left_turn_end_m
+        if previous is not None and sensors.travelled_m - previous < config.TURNAROUND_MAX_DRIVE_M:
             self.turnarounds += 1
-            self._last_left_turn_end_m = None
+            self.last_left_turn_end_m = None
         else:
-            self._last_left_turn_end_m = s.travelled_m
+            self.last_left_turn_end_m = sensors.travelled_m
 
-    def _back_off(self, s: Sensors) -> tuple[float, float]:
-        backed = self._travel_at_entry_m - s.travelled_m
-        if backed >= config.BACKOFF_DISTANCE_M or self._timed_out(s):
-            return self._start_turn(s, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.CROSS)
-        return self._drive(-config.BACKOFF_SPEED_M_S, self._heading_hold(s))
+    def back_off(self, sensors):
+        """Reverse a little away from a hazard, then turn left (the start of the hazard U-turn)"""
+        backed = self.travel_at_entry_m - sensors.travelled_m
+        if backed >= config.BACKOFF_DISTANCE_M or self.timed_out(sensors):
+            return self.start_turn(sensors, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.CROSS)
+        return self.drive(-config.BACKOFF_SPEED_M_S, self.heading_hold(sensors))
 
-    def _cross(self, s: Sensors) -> tuple[float, float]:
-        # Drive straight over to the far wall (no wall following here), then turn left.
-        if self._front_blocked(s) or self._timed_out(s):
-            return self._start_turn(s, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.FOLLOW)
-        return self._drive(config.CRUISE_SPEED_M_S, self._heading_hold(s))
+    def cross(self, sensors):
+        """Drive straight over to the far wall (no wall following here), then turn left"""
+        if self.front_blocked(sensors) or self.timed_out(sensors):
+            return self.start_turn(sensors, self.nominal_rad + QUARTER_TURN_RAD, FollowerState.FOLLOW)
+        return self.drive(config.CRUISE_SPEED_M_S, self.heading_hold(sensors))
 
 
 class Odometry:
-    """Dead reckoning: each step's wheel travel moved along the compass heading.
+    """
+    Dead reckoning: each step's wheel travel moved along the compass heading.
 
     The compass does not drift, so only wheel slip adds up as position error. The start
-    pose comes from config.START_POSES, so both robots share the world frame.
+    pose comes from config.START_POSES, so both robots share the world frame. distance_m
+    is the path length, travelled_m is signed (reversing subtracts), which the back-off uses.
     """
 
-    def __init__(self, start: Pose) -> None:
+    def __init__(self, start):
         self.pose = start
-        self.distance_m = 0.0  # path length, reversing counts as well
-        self.travelled_m = 0.0  # signed path length, reversing subtracts (the back-off uses it)
-        self._last_enc: tuple[float, float] | None = None
+        self.distance_m = 0.0
+        self.travelled_m = 0.0
+        self.last_enc = None
 
-    def update(self, enc_left_rad: float, enc_right_rad: float, heading_rad: float) -> Pose:
-        if self._last_enc is None:
-            # The first reading only sets the reference.
-            self._last_enc = (enc_left_rad, enc_right_rad)
+    def update(self, enc_left_rad, enc_right_rad, heading_rad):
+        """
+        Move the pose by this step's wheel travel and return it, the first call only sets the reference.
+        Turning in place moves the wheels in opposite directions, so their mean travel is
+        about 0 and the position does not change.
+        """
+        if self.last_enc is None:
+            self.last_enc = (enc_left_rad, enc_right_rad)
             self.pose = Pose(self.pose.x, self.pose.y, heading_rad)
             return self.pose
-        d_left = (enc_left_rad - self._last_enc[0]) * WHEEL_RADIUS_M
-        d_right = (enc_right_rad - self._last_enc[1]) * WHEEL_RADIUS_M
-        self._last_enc = (enc_left_rad, enc_right_rad)
-        # Turning in place moves the wheels in opposite directions, so the mean is ~0.
+        d_left = (enc_left_rad - self.last_enc[0]) * WHEEL_RADIUS_M
+        d_right = (enc_right_rad - self.last_enc[1]) * WHEEL_RADIUS_M
+        self.last_enc = (enc_left_rad, enc_right_rad)
         step_m = (d_left + d_right) / 2
         self.distance_m += abs(step_m)
         self.travelled_m += step_m

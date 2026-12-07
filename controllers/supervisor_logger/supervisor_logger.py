@@ -1,33 +1,38 @@
-"""Supervisor controller: logs the true pose of nodes ROBOT_1 and ROBOT_2 to results/true_<world>.csv.
-
-For the analysis only; it never sends anything to the robots. Optionally it moves the survivors
-or start poses at t = 0 and draws the demo visuals. NAME=VALUE arguments override supervisor_config.py.
-"""
-
 import csv
 import sys
 from pathlib import Path
 
+# project root folder
 ROOT = Path(__file__).resolve().parents[2]
+# gen_maze is in scripts/, the NAME=VALUE override parser in the scout's config.py
 sys.path.append(str(ROOT / "scripts"))
-sys.path.append(str(ROOT / "controllers" / "scout"))  # for the scout's NAME=VALUE override parser
+sys.path.append(str(ROOT / "controllers" / "scout"))
 
 from controller import Supervisor
 
-import gen_maze  # found via sys.path
+import gen_maze
 import supervisor_config
-from config import apply_overrides  # found via sys.path
+from config import apply_overrides
 from helpers import CSV_COLUMNS, heading_from_matrix, make_row, next_log_time, start_offset, survivor_positions
 from visuals import Visuals, layout_file
 
-LOG_PERIOD_S = 0.1  # fine enough to see drift and turns; every step would make huge files
-RUN_TIME_LIMIT_S = 300.0  # logging stops here, so a run left open can't fill the disk
+# fine enough to see drift and turns, every step would make huge files
+LOG_PERIOD_S = 0.1
+# logging stops here, so a run left open can't fill the disk
+RUN_TIME_LIMIT_S = 300.0
+# robot node names in the world file and their robot ids
 ROBOT_IDS = {"ROBOT_1": 1, "ROBOT_2": 2}
+# folder for the log files
 RESULTS_DIR = ROOT / "results"
 
 
-def apply_scenario(supervisor, nodes: dict, layout_path: Path, run_id: str) -> list[tuple[float, float]] | None:
-    """Move the survivors and/or the robots at t = 0; return the new survivor positions if moved."""
+def apply_scenario(supervisor, nodes, layout_path, run_id):
+    """
+    Move the survivors and/or the robots at t = 0, return the new survivor positions if moved.
+
+    The moved survivors' true positions are logged, because the analysis judges the survivor
+    reports against them. Every moved node starts at rest.
+    """
     seed = supervisor_config.SEED
     moved = None
     if supervisor_config.VARY_SURVIVORS:
@@ -38,7 +43,6 @@ def apply_scenario(supervisor, nodes: dict, layout_path: Path, run_id: str) -> l
         root = supervisor.getRoot().getField("children")
         solids = [root.getMFNode(i) for i in range(root.getCount())]
         by_name = {n.getField("name").getSFString(): n for n in solids if n.getTypeName() == "Solid"}
-        # The analysis judges the survivor reports against these true positions.
         with (RESULTS_DIR / f"survivors_true_{run_id}.csv").open("w", newline="", encoding="utf-8") as file:
             writer = csv.writer(file)
             writer.writerow(["run_id", "x", "y"])
@@ -46,7 +50,7 @@ def apply_scenario(supervisor, nodes: dict, layout_path: Path, run_id: str) -> l
                 node = by_name[f"survivor_{i}"]
                 z_m = node.getField("translation").getSFVec3f()[2]
                 node.getField("translation").setSFVec3f([x_m, y_m, z_m])
-                node.resetPhysics()  # start the moved node at rest
+                node.resetPhysics()
                 writer.writerow([run_id, round(x_m, 4), round(y_m, 4)])
     if supervisor_config.START_OFFSET_MAX_M > 0 or supervisor_config.START_OFFSET_MAX_RAD > 0:
         for robot_id, node in nodes.items():
@@ -61,14 +65,20 @@ def apply_scenario(supervisor, nodes: dict, layout_path: Path, run_id: str) -> l
     return moved
 
 
-def main() -> None:
+def main():
+    """
+    Log the true pose of nodes ROBOT_1 and ROBOT_2 to results/true_<world>.csv, for the analysis only.
+
+    The supervisor never sends anything to the robots. A solo setup has only robot 1.
+    NAME=VALUE arguments override supervisor_config.py. Every row is flushed, so a stopped
+    run still leaves usable data.
+    """
     supervisor = Supervisor()
     time_step_ms = int(supervisor.getBasicTimeStep())
     world_name = Path(supervisor.getWorldPath()).stem
     apply_overrides(supervisor_config, sys.argv[1:])
     run_id = supervisor_config.RUN_ID
 
-    # A solo setup has only robot 1.
     nodes = {robot_id: supervisor.getFromDef(name) for name, robot_id in ROBOT_IDS.items()}
     nodes = {robot_id: node for robot_id, node in nodes.items() if node is not None}
 
@@ -94,7 +104,7 @@ def main() -> None:
             next_log_s = next_log_time(next_log_s, t_s, LOG_PERIOD_S)
             for robot_id, node in nodes.items():
                 writer.writerow(make_row(run_id, t_s, robot_id, node.getPosition(), node.getOrientation()))
-            file.flush()  # a stopped run still leaves usable data
+            file.flush()
 
 
 if __name__ == "__main__":

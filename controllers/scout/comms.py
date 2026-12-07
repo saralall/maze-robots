@@ -1,25 +1,12 @@
-"""Radio messages between the two robots: JSON format, duplicate check and the radio.
-
-Messages: survivor and hazard ({"type", "robot", "pos": [x, y]}) and status ("state", "half_done").
-Pure Python: the emitter and receiver are passed in, so the module is tested without Webots.
-"""
-
 import json
 import math
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from controller import Emitter, Receiver
-
+# the only message types a robot accepts
 MESSAGE_TYPES = ("survivor", "hazard", "status")
 
 
-def make_message(msg_type: str, robot_id: int, **fields: object) -> dict:
-    return {"type": msg_type, "robot": robot_id, **fields}
-
-
-def decode(text: str) -> dict | None:
-    """Parse a received message; None for anything broken or unknown, so a bad packet can't crash a controller."""
+def decode(text):
+    """Parse a received message, None for anything broken or unknown, so a bad packet can't crash a controller"""
     try:
         msg = json.loads(text)
     except json.JSONDecodeError:
@@ -29,30 +16,42 @@ def decode(text: str) -> dict | None:
     return msg
 
 
-def is_new_place(pos: tuple[float, float], known: list[tuple[float, float]], radius_m: float) -> bool:
-    # Both robots estimate positions from their own odometry, so the same survivor or hazard
-    # gets slightly different positions. They lie in different dead ends, far apart, so a
-    # report within radius_m of a known place of the same type is that place.
-    return all(math.dist(pos, other) > radius_m for other in known)
+def is_new_place(pos, known, radius_m):
+    """
+    True if pos is farther than radius_m from every known place of the same type.
+
+    Each robot estimates positions with its own odometry, so the same survivor or hazard
+    gets slightly different positions from the two robots. Survivors and hazards lie far
+    apart, so a report within radius_m of a known place is that same place.
+    """
+    for other in known:
+        if math.dist(pos, other) <= radius_m:
+            return False
+    return True
 
 
 class Radio:
-    """The robot's emitter and receiver on the shared channel."""
+    """
+    The robot's emitter and receiver on channel 1, the e-puck default, which the supervisor also hears.
+    Messages are JSON: survivor and hazard {"type", "robot", "pos": [x, y]} and
+    status {"type", "robot", "state", "half_done"}.
+    """
 
-    def __init__(self, emitter: "Emitter", receiver: "Receiver", robot_id: int, time_step_ms: int) -> None:
+    def __init__(self, emitter, receiver, robot_id, time_step_ms):
         self.emitter = emitter
         self.receiver = receiver
         self.robot_id = robot_id
-        # Both use the e-puck PROTO's default channel 1, which the supervisor listens on too.
         receiver.enable(time_step_ms)
 
-    def send(self, msg: dict) -> None:
-        # json.dumps escapes non-ASCII characters, so the text length equals the byte
-        # length, which Emitter.send() relies on.
+    def send(self, msg):
+        """
+        Send a message as JSON.
+        json.dumps writes plain ASCII, so the text length equals its size in bytes, as Emitter.send() needs.
+        """
         self.emitter.send(json.dumps(msg))
 
-    def receive_all(self) -> list[dict]:
-        """Return the partner's valid messages received since the last call."""
+    def receive_all(self):
+        """Return the partner's valid messages received since the last call"""
         messages = []
         while self.receiver.getQueueLength() > 0:
             msg = decode(self.receiver.getString())

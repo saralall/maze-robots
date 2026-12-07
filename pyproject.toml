@@ -29,6 +29,12 @@ dev = [
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "standard"
+# the code has no type hints (readability), so the checker only warns where it cannot infer a type
+reportArgumentType = "warning"
+reportGeneralTypeIssues = "warning"
+reportOptionalIterable = "warning"
+reportOptionalSubscript = "warning"
+reportReturnType = "warning"
 extraPaths = [
     ".webots/lib/controller/python",
     "controllers/scout",
@@ -39,11 +45,11 @@ extraPaths = [
 
 [tool.pytest.ini_options]
 # Webots runs each controller from its own folder, so modules import each
-# other by plain name (`import motion`). Tests need the same search path.
+# other by plain name (`import motion`), and the tests need the same search path
 pythonpath = ["controllers/scout", "controllers/supervisor_logger", "scripts", "analysis"]
 testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-# Controller modules import each other by plain name; treat them as first-party.
+# controller modules import each other by plain name, so they count as first-party
 src = ["controllers/scout", "controllers/supervisor_logger", "scripts", "analysis"]

@@ -1,28 +1,28 @@
-"""Tests for the Webots-free helpers of controllers/supervisor_logger/visuals.py (no Webots needed)."""
-
 import supervisor_config
 import visuals
 
 
 class FakeSupervisor:
-    """Records setLabel() calls instead of drawing."""
+    """Records setLabel() calls instead of drawing"""
 
-    def __init__(self) -> None:
-        self.labels: dict[int, tuple] = {}
+    def __init__(self):
+        self.labels = {}
 
-    def setLabel(self, label_id: int, text: str, *rest) -> None:  # Webots' name
-        self.labels[label_id] = (text, *rest)
+    # Webots' name
+    def setLabel(self, label_id, text, x, y, size, color, transparency, font):
+        self.labels[label_id] = (text, x, y, size, color, transparency, font)
 
 
-def test_routes_name_the_entrances() -> None:
-    """Robot 1 drives from A to B and robot 2 from B to A; a robot alone returns to A."""
+def test_routes_name_the_entrances():
+    """Robot 1 drives from A to B and robot 2 from B to A, a robot alone returns to A"""
     assert visuals.routes([1, 2]) == {1: "A->B", 2: "B->A"}
     assert visuals.routes([1]) == {1: "A->A"}
-    assert visuals.routes([2]) == {2: "B->B"}  # robot 2 alone starts and ends at B
+    # robot 2 alone starts and ends at B
+    assert visuals.routes([2]) == {2: "B->B"}
 
 
-def test_label_colour_is_the_trail_colour() -> None:
-    """A robot line has its trail colour as 0xRRGGBB; other lines the plain text colour."""
+def test_label_colour_is_the_trail_colour():
+    """A robot line has its trail colour as 0xRRGGBB, other lines the plain text colour"""
     supervisor_config.TRAIL_COLORS[1] = (1.0, 0.5, 0.0)
     try:
         assert visuals.label_color(1) == 0xFF8000
@@ -31,14 +31,14 @@ def test_label_colour_is_the_trail_colour() -> None:
     assert visuals.label_color(None) == supervisor_config.LABEL_COLOR
 
 
-def test_trail_colours_never_look_like_a_survivor() -> None:
-    """No trail colour passes the camera's survivor test (red >= 2 x green and blue)."""
+def test_trail_colours_never_look_like_a_survivor():
+    """No trail colour passes the camera's survivor test (red >= 2 x green and blue)"""
     for red, green, blue in supervisor_config.TRAIL_COLORS.values():
         assert red < 2 * max(green, blue)
 
 
-def test_draw_overlay_puts_one_line_per_label_on_a_panel() -> None:
-    """Every line is a label one step below the last, with a panel line behind it; unused slots are empty."""
+def test_draw_overlay_puts_one_line_per_label_on_a_panel():
+    """Every line is a label one step below the last, with a panel line behind it, unused slots are empty"""
     s = supervisor_config
     fake = FakeSupervisor()
     visuals.draw_overlay(fake, [("t = 1.0 s", None), ("R1 A->B: done", 1)])

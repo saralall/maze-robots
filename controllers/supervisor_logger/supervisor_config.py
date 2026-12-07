@@ -1,59 +1,67 @@
-"""Tunable numbers of the supervisor: run id, demo visuals and scenario variation.
-
-Each value can be overridden for one run with a NAME=VALUE controller argument
-(the batch runner sets RUN_ID, SEED and VISUALS=0).
-"""
-
-RUN_ID = "dev"  # shared with the scouts' logs, so the logs can be joined
+# name of the run, written into every log so the logs can be joined
+RUN_ID = "dev"
+# demo visuals (trails, text overlay, markers), off in batch runs
 VISUALS = True
 
-# --- trails
-TRAIL_EVERY_N_STEPS = 10  # about 3 points per second: smooth, and the window stays fast
-TRAIL_MAX_POINTS = 1000  # 300 s / 0.32 s = 938 points
-# A 1-pixel line just above the floor. A wider flat strip changed the robots' runs.
+# add a trail point every this many steps, often enough for a smooth line
+TRAIL_EVERY_N_STEPS = 10
+# most points per trail, enough for a full 300 s run
+TRAIL_MAX_POINTS = 1000
+# trail height: a thin line just above the floor, so it does not disturb the robots
 TRAIL_HEIGHT_M = 0.002
-# Blue and magenta stand out on the wooden floor and from each other. Never red or
-# orange: a camera could take them for a survivor (red >= 2 x green and blue).
+# trail colour per robot, never red, so a camera cannot take a trail for a survivor
 TRAIL_COLORS = {1: (0.0, 0.3, 1.0), 2: (0.85, 0.0, 0.85)}
 
-# --- overlay (positions and sizes are fractions of the 3D view)
-LABEL_EVERY_N_STEPS = 5  # every step slows the window; 0.16 s still looks live
-LABEL_ID = 0  # text labels LABEL_ID.., panel labels LABEL_ID + MAX_LINES..
+# redraw the text overlay every this many steps, every step would slow the window down
+LABEL_EVERY_N_STEPS = 5
+# first Webots label number, text labels start here, panel labels at LABEL_ID + MAX_LINES
+LABEL_ID = 0
+# overlay position from the left, as a fraction of the 3D view
 LABEL_X = 0.01
-LABEL_Y = 0.14  # below Webots' camera overlay in the top-left corner
+# overlay position from the top, below Webots' own camera overlay
+LABEL_Y = 0.14
+# font size, as a fraction of the 3D view
 LABEL_SIZE = 0.055
-LABEL_LINE_STEP = 0.027  # Webots draws a line about half the font size high
-LABEL_COLOR = 0x000000  # robot lines use their trail colour, so the overlay is the legend
-LABEL_FONT = "Lucida Console"  # monospace keeps the lines aligned
+# distance between two overlay lines
+LABEL_LINE_STEP = 0.027
+# text colour of general lines, robot lines use their trail colour, so the overlay is the legend
+LABEL_COLOR = 0x000000
+# monospace font, so the lines stay aligned
+LABEL_FONT = "Lucida Console"
+# how many recent radio messages the overlay shows
 RECENT_MESSAGES = 2
-MAX_LINES = 4 + RECENT_MESSAGES  # time, 2 robots, survivors/coverage, events
-# The panel keeps the text readable on the sky, the arena and the black hazards alike.
+# overlay lines: time, 2 robots, survivors and coverage, recent messages
+MAX_LINES = 4 + RECENT_MESSAGES
+# block character for the light panel behind the text, so it stays readable on any background
 PANEL_CHAR = "█"
+# panel colour (white)
 PANEL_COLOR = 0xFFFFFF
+# panel transparency, from 0 (solid) to 1 (invisible)
 PANEL_TRANSPARENCY = 0.15
 
-# --- end of the run
-# Like a base station, the supervisor ends the run when it has heard every robot report DONE
-# by radio; without radio it never hears it and the run goes on until paused by hand.
+# pause the simulation once every robot has reported DONE by radio (never without radio)
 PAUSE_WHEN_DONE = True
-PAUSE_DELAY_S = 1.0  # the overlay shows the final DONE lines before the pause
+# wait before the pause, so the overlay shows the final DONE lines first
+PAUSE_DELAY_S = 1.0
 
-# --- radio and survivors
-SURVIVOR_MATCH_RADIUS_M = 0.3  # survivors are >= 0.6 m apart; reports were within about 0.05 m
+# a reported survivor this close to a real one counts as found
+SURVIVOR_MATCH_RADIUS_M = 0.3
+# colour of the "found" ball above a reported survivor
 FOUND_COLOR = (0.0, 0.8, 0.0)
-FOUND_MARKER_RADIUS_M = 0.03  # as wide as the survivor cylinder
-FOUND_MARKER_HEIGHT_M = 0.15  # the cylinder is 0.1 m tall
+# size of the "found" ball, as wide as the survivor
+FOUND_MARKER_RADIUS_M = 0.03
+# height of the "found" ball, above the survivor
+FOUND_MARKER_HEIGHT_M = 0.15
 
-# --- scenario variation at t = 0 (experiments only; off by default)
+# start value for the random survivor positions and start offsets
 SEED = 0
-# Survivors off the wall: each survivor moves to a random distance from the right wall of its dead end.
-# 0.045 m is where gen_maze puts it (in the lane of a right-wall follower); 0.15 m is the
-# middle of a 30 cm corridor.
+# move each survivor to a random distance from the wall, to see where detection fails
 VARY_SURVIVORS = False
+# smallest survivor distance from the right wall (where the robot drives past it)
 SURVIVOR_LANE_MIN_M = 0.045
+# largest survivor distance from the right wall (the middle of the corridor)
 SURVIVOR_LANE_MAX_M = 0.15
-# Start offsets (the realistic runs): shift each robot by up to this much in x and y and turn it by up to this much.
-# The robots still think they start at START_POSES, so odometry starts with exactly the
-# shift; the turn gives no heading error (the compass), it tests the wall follower.
+# largest random shift of a robot's start, the robot does not know it, so odometry starts with an error
 START_OFFSET_MAX_M = 0.0
+# largest random turn of a robot's start
 START_OFFSET_MAX_RAD = 0.0
