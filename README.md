@@ -1,5 +1,11 @@
 # Cooperative Scout Robots for Locating Survivors
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
+[![Status](https://img.shields.io/badge/Status-Complete-success.svg)](#results)
+[![Python](https://img.shields.io/badge/Python-3.13-3776AB.svg?logo=python&logoColor=white)](https://www.python.org)
+[![Webots](https://img.shields.io/badge/Webots-R2025a-D40000.svg)](https://cyberbotics.com)
+[![uv](https://img.shields.io/badge/uv-managed-DE5FE9.svg?logo=uv&logoColor=white)](https://github.com/astral-sh/uv)
+
 Two e-puck robots enter a custom maze (a damaged building) through two entrances, search it for survivors (red cylinders, camera), avoid hazards (dark floor, floor sensors), share what they find by radio, and finish at the other robot's entrance. Both follow the right wall. Simulated in **Webots R2025a**, programmed in **Python**, environment managed with **uv**.
 
 ![Two robots searching maze_a](media/demo.gif)
