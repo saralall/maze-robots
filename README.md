@@ -162,7 +162,9 @@ webots --version     # → Webots R2025a
   package manager).
 - If Webots doesn't start because of a missing system library, the error names it.
   Install it with your distribution's package manager (`dnf`, `pacman`, `zypper`, `apt`, …).
-- **Reinstall / uninstall:** delete `~/.local/webots` and repeat the download step.
+- **Reinstall:** delete `~/.local/webots` and repeat the download step.
+- **Uninstall:** `rm -rf ~/.local/webots ~/.config/Cyberbotics ~/.cache/Cyberbotics`, delete the two
+  `WEBOTS_HOME` lines from `~/.bashrc`, and `rm .webots` in the project.
 
 ## 2. Install and use uv
 
