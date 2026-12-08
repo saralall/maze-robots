@@ -28,6 +28,16 @@ Charts are in `results/charts/`, the numbers per run in `results/summary.csv` an
 
 ---
 
+## The mazes
+
+Three mazes with 30 cm corridors and no loops. Red cylinders are survivors, black tiles are hazards, A and B are the entrances.
+
+| maze_a: 3 survivors, 2 hazards | maze_b: 4 survivors, 2 hazards | maze_c: 5 survivors, 3 hazards |
+| --- | --- | --- |
+| ![maze_a](media/maze_a.jpg) | ![maze_b](media/maze_b.jpg) | ![maze_c](media/maze_c.jpg) |
+
+---
+
 ## Quick start (copy-paste)
 
 Run **once** per computer, from top to bottom. Every step is explained below.
@@ -73,6 +83,7 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
 
 - [Maze Robots](#maze-robots)
   - [Results](#results)
+  - [The mazes](#the-mazes)
   - [Quick start (copy-paste)](#quick-start-copy-paste)
   - [Contents](#contents)
   - [1. Install Webots](#1-install-webots)
