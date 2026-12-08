@@ -2,8 +2,27 @@
 
 Two e-puck robots enter a custom maze (a damaged building) through two entrances, search it for survivors (red cylinders, camera), avoid hazards (dark floor, floor sensors), share what they find by radio, and finish at the other robot's entrance. Both follow the right wall. Simulated in **Webots R2025a**, programmed in **Python**, environment managed with **uv**.
 
+University team project, finished and defended in December 2026.
+
 > **Platform:** Linux (any distribution). Commands assume `bash`.
 > Using zsh? Replace `~/.bashrc` with `~/.zshrc` everywhere.
+
+---
+
+## Results
+
+90 simulated runs: 3 mazes, 6 setups, 5 seeds each. The 75 realistic runs add sensor noise (encoders, compass, IR) and random start offsets. True positions are logged separately and used only to judge the runs.
+
+| Question | Result |
+| --- | --- |
+| Does the full design work? | 74 of 75 realistic runs succeed, no collisions, no robot drives onto a hazard |
+| Does a second robot help? | All survivors are found 41-61% sooner. With the radio "half done" rule the mission takes 46-48% less time and 49% less distance; without radio the mission time does not change |
+| Smooth (PD) or simple (bang-bang) steering? | PD keeps the wall gap 5-6 times steadier (0.11 vs 0.58-0.65 cm), never comes closer than 2 cm to a wall and is 7-12% faster |
+| What if one robot breaks down? | The other waits 30 s, then finishes alone: 14 of 15 runs, about 40 s extra |
+| Does the robot know where it is? | Odometry with the compass stays within 8.6 cm. The error grows with the distance from the start, not with the distance driven |
+| Where does it fail? | With survivors moved away from the wall only 3 of 15 runs succeed: the design needs survivors in the robot's lane |
+
+Charts are in `results/charts/`, the numbers per run in `results/summary.csv` and per setup in `results/summary_by_setup.csv`.
 
 ---
 
@@ -26,7 +45,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 source ~/.bashrc
 
 # 3. Get the project and its Python environment
-git clone <REPOSITORY_URL> maze-robots
+git clone https://github.com/saralall/maze-robots.git maze-robots
 cd maze-robots
 uv sync --all-groups
 
@@ -51,6 +70,7 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
 ## Contents
 
 - [Maze Robots](#maze-robots)
+  - [Results](#results)
   - [Quick start (copy-paste)](#quick-start-copy-paste)
   - [Contents](#contents)
   - [1. Install Webots](#1-install-webots)
@@ -62,7 +82,7 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
     - [The commands you need](#the-commands-you-need)
     - [Rules](#rules)
     - [Package groups](#package-groups)
-    - [⚠️ Do not upgrade NumPy past 2.3](#️-do-not-upgrade-numpy-past-23)
+    - [Do not upgrade NumPy past 2.3](#do-not-upgrade-numpy-past-23)
   - [3. Set up the project](#3-set-up-the-project)
     - [Check that every package works on your CPU](#check-that-every-package-works-on-your-cpu)
   - [4. Link Webots for your editor (`.webots`)](#4-link-webots-for-your-editor-webots)
@@ -70,23 +90,23 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
     - [Editor (VSCodium / VS Code)](#editor-vscodium--vs-code)
   - [5. Connect Webots to the project's Python](#5-connect-webots-to-the-projects-python)
   - [6. Verify Python inside Webots](#6-verify-python-inside-webots)
-  - [7. Open or create a world](#7-open-or-create-a-world)
+  - [7. Open or generate a world](#7-open-or-generate-a-world)
     - [Open a world](#open-a-world)
-    - [Create a new world](#create-a-new-world)
+    - [Generate a world](#generate-a-world)
     - [Rules for world files](#rules-for-world-files)
   - [8. Run the scouts](#8-run-the-scouts)
     - [In the Webots window](#in-the-webots-window)
+    - [Demo (what the window shows)](#demo-what-the-window-shows)
     - [Experiments (headless)](#experiments-headless)
   - [9. Project structure](#9-project-structure)
     - [Git-ignored (local only)](#git-ignored-local-only)
-  - [10. Daily workflow](#10-daily-workflow)
-  - [11. Troubleshooting](#11-troubleshooting)
+  - [10. Troubleshooting](#10-troubleshooting)
 
 ---
 
 ## 1. Install Webots
 
-We install from the official **tar archive**: it works on any Linux distribution, needs no root access, and keeps everyone on the **same version (R2025a)**. World files saved by another Webots version may not open correctly — don't mix versions.
+Install from the official **tar archive**: it works on any Linux distribution, needs no root access, and keeps the version fixed (**R2025a**). World files saved by another Webots version may not open correctly, don't mix versions.
 
 ### Steps
 
@@ -96,7 +116,7 @@ mkdir -p ~/.local
 curl -fL https://github.com/cyberbotics/webots/releases/download/R2025a/webots-R2025a-x86-64.tar.bz2 | tar -xj -C ~/.local
 ```
 
-Add Webots to your shell (safe to re-run — it only adds the lines once):
+Add Webots to your shell (safe to re-run, it only adds the lines once):
 
 ```bash
 grep -q 'WEBOTS_HOME=' ~/.bashrc || cat >> ~/.bashrc << 'EOF'
@@ -125,7 +145,7 @@ webots --version         # → Webots R2025a
 
 ## 2. Install and use uv
 
-**uv** installs Python itself and all project packages into a local folder (`.venv/`). Everyone gets exactly the same versions: packages are listed in `pyproject.toml` and locked in `uv.lock`. The Python version is set by the project, and uv downloads it automatically — you don't need to install Python yourself.
+**uv** installs Python itself and all project packages into a local folder (`.venv/`). Every install gets exactly the same versions: packages are listed in `pyproject.toml` and locked in `uv.lock`. The Python version is set by the project, and uv downloads it automatically, you don't need to install Python yourself.
 
 ### Install
 
@@ -155,7 +175,7 @@ uv --version
 - **Never use `pip install`.** Use `uv add`, so `pyproject.toml` and `uv.lock` stay correct.
 - Commit `pyproject.toml` **and** `uv.lock` together.
 - After pulling changes to `uv.lock`, run `uv sync --all-groups`.
-- Plain `uv run` includes the `dev` group but **not** `analysis` — add
+- Plain `uv run` includes the `dev` group but **not** `analysis`, add
   `--all-groups` when you need pandas/matplotlib.
 
 ### Package groups
@@ -166,11 +186,11 @@ uv --version
 | `dev` | `pytest`, `ruff`, `basedpyright`, … | Testing, linting, type checking |
 | `analysis` | `pandas`, `matplotlib`, `seaborn` | Test result analysis, report charts |
 
-### ⚠️ Do not upgrade NumPy past 2.3
+### Do not upgrade NumPy past 2.3
 
-`numpy` is pinned to `<2.4` on purpose. NumPy 2.4+ requires newer CPU instructions and crashes with **exit code 132 ("illegal instruction")** on an older processor a team member uses. Keep the pin unless the whole team agrees.
+`numpy` is pinned to `<2.4` on purpose. NumPy 2.4+ requires newer CPU instructions and crashes with **exit code 132 ("illegal instruction")** on older processors. Keep the pin.
 
-> The Webots `controller` module is **not** a pip package — it ships with Webots.
+> The Webots `controller` module is **not** a pip package, it ships with Webots.
 > Don't install `controller` from PyPI (an unrelated package has that name).
 
 ---
@@ -178,7 +198,7 @@ uv --version
 ## 3. Set up the project
 
 ```bash
-git clone <REPOSITORY_URL> maze-robots
+git clone https://github.com/saralall/maze-robots.git maze-robots
 cd maze-robots
 uv sync --all-groups
 ```
@@ -202,9 +222,9 @@ OK       pandas: ...
 
 | Result | Meaning | Fix |
 | --- | --- | --- |
-| `OK` | Works | — |
+| `OK` | Works | - |
 | `MISSING` | Tool not installed | `uv sync --all-groups` |
-| `CPU` | Illegal instruction: CPU too old for that build | Tell the team, then pin an older version (`uv add "<pkg><X>"`), or skip that tool on your machine |
+| `CPU` | Illegal instruction: CPU too old for that build | Pin an older version (`uv add "<pkg><X>"`), or skip that tool on your machine |
 | `FAIL` | Other error | Read the printed message |
 
 Run it again after any `uv sync` that changes package versions.
@@ -233,7 +253,7 @@ uv run basedpyright controllers/              # no "import could not be resolved
 ### Editor (VSCodium / VS Code)
 
 1. Install the **basedpyright** extension (publisher: *detachhead*).
-2. Disable other Python language servers in this workspace (Jedi, other Pyright extensions) — two at once conflict.
+2. Disable other Python language servers in this workspace (Jedi, other Pyright extensions), two at once conflict.
 3. Command palette → **Python: Select Interpreter** → choose `.venv`.
 4. Command palette → **Developer: Reload Window**.
 
@@ -244,7 +264,7 @@ uv run basedpyright controllers/              # no "import could not be resolved
 
 ## 5. Connect Webots to the project's Python
 
-By default Webots uses the system `python`, which doesn't have our packages. Point it at the project's `.venv` Python. **Per-computer setting** — each person does it once; nothing is committed.
+By default Webots uses the system `python`, which doesn't have our packages. Point it at the project's `.venv` Python. **Per-computer setting**, done once; nothing is committed.
 
 1. Print your path (from the project root):
 
@@ -280,14 +300,13 @@ Python version: 3.x.x ...
 numpy OK: 2.3.x
 ```
 
-All three correct → setup done. Close the world **without saving** unless you own
-it (see [world rules](#rules-for-world-files)).
+All three correct → setup done. Close the world **without saving**.
 
 ---
 
-## 7. Open or create a world
+## 7. Open or generate a world
 
-The repository **already is a Webots project** (it has `worlds/`, `controllers/`, `protos/`, …). **Don't** use *File → New → New Project Directory*.
+The repository **already is a Webots project** (it has `worlds/` and `controllers/`). **Don't** use *File → New → New Project Directory*.
 
 ### Open a world
 
@@ -297,24 +316,18 @@ webots worlds/maze_test.wbt      # run from the project root
 
 Or in Webots: **File → Open World…** → pick a file in `worlds/`.
 
-### Create a new world
+### Generate a world
 
-1. **File → New → New World File…**
-2. Tick all four options:
-   - ✅ Center view point
-   - ✅ Add a textured background
-   - ✅ Add a directional light
-   - ✅ Add a rectangle arena (maze floor + outer walls)
-3. Select **RectangleArena** in the scene tree and set:
-   - `floorSize` → arena size, e.g. `2 2` (metres)
-   - `wallHeight` → e.g. `0.1` (high enough for the e-puck's IR sensors)
-4. **File → Save World As…** → save into `worlds/`, e.g. `worlds/maze_a.wbt`.
+The maze worlds are generated from text drawings in `worlds/layouts/` (`#` wall, `.` floor, `S` entrance A, `<` entrance B, `R` survivor, `H` hazard):
+
+```bash
+uv run python scripts/gen_maze.py worlds/layouts/maze_a.txt worlds/maze_a.wbt
+```
 
 ### Rules for world files
 
-- `.wbt` files merge badly in Git. **Only the world's owner edits and saves it.** Ask before changing someone else's world; when testing in it, don't save.
-- Webots creates hidden helper files next to worlds (`.<name>.wbproj`, `.<name>.png`/`.jpg`). They're git-ignored — don't commit them.
-- For report screenshots, save images deliberately into a report folder.
+- Don't save a world after testing in it: change the layout and generate it again instead.
+- Webots creates hidden helper files next to worlds (`.<name>.wbproj`, `.<name>.png`/`.jpg`). They're git-ignored, don't commit them.
 
 ---
 
@@ -343,18 +356,18 @@ Settings can be changed for one run with `controllerArgs` entries of the form `N
 ### Experiments (headless)
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # T1R-T8R on all mazes (75 runs), about 12 min
+uv run python scripts/run_experiments.py --seeds 5   # the 5 realistic setups on all mazes (75 runs), about 12 min
 uv run python scripts/run_experiments.py --setups SV --seeds 5   # survivors off the wall
 uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
 uv run python analysis/plots.py                      # results/charts/*.png
 uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
 ```
 
-The setups are listed in the docstring of `scripts/run_experiments.py`: `T1R`, `T2R`, `T3R`, `T4R` and `T8R` (with sensor noise level 1 and random start offsets) and `SV` (survivors moved away from the wall, not in the default run; its failures print as `FAIL (allowed)`). `docs/experiments.md` describes the five experiments.
+The setups are listed in the docstring of `scripts/run_experiments.py`: `T1R`, `T2R`, `T3R`, `T4R` and `T8R` (with sensor noise level 1 and random start offsets) and `SV` (survivors moved away from the wall, not in the default run; its failures print as `FAIL (allowed)`). The results are summarised in [Results](#results).
 
 The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8R only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
 
-**Parallel runs.** Each headless Webots still connects to the desktop's display to draw the robot cameras. The default is 6 runs in parallel (fewer on small machines); 15 crashed the desktop's X server (Xwayland). `--xvfb` gives the batch its own virtual display instead: it never touches the desktop and allows more workers (`--workers N`), with identical results, but the cameras are then drawn by the CPU and runs are about 2.5 times slower. Smaller runs: `--layouts maze_a --setups T3R --seeds 1`. What the setups mean and what the results show: `docs/experiments.md`.
+**Parallel runs.** Each headless Webots still connects to the desktop's display to draw the robot cameras. The default is 6 runs in parallel (fewer on small machines); 15 crashed the desktop's X server (Xwayland). `--xvfb` gives the batch its own virtual display instead: it never touches the desktop and allows more workers (`--workers N`), with identical results, but the cameras are then drawn by the CPU and runs are about 2.5 times slower. Smaller runs: `--layouts maze_a --setups T3R --seeds 1`.
 
 ---
 
@@ -367,15 +380,12 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 │   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
 │   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (survivors, start offsets)
 │   └── check_python/     #   Setup check: Python path + numpy status
-├── libraries/            # Webots project folder (shared libraries; unused for now)
-├── plugins/              # Webots project folder (physics, remote control, robot windows)
-├── protos/               # Custom Webots objects (PROTO files)
-├── docs/                 # Experiment write-up, images
+├── docs/images/          # Pictures of the three mazes
 ├── results/              # Summary CSVs and charts (raw per-run logs are git-ignored)
 ├── scripts/
 │   ├── check_env.py      # Smoke-tests every Python package
 │   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
-│   └── run_experiments.py   # Headless scout experiments (T1R-T8R, SV)
+│   └── run_experiments.py   # Headless scout experiments (T1R, T2R, T3R, T4R, T8R, SV)
 ├── tests/                # pytest tests of the pure-logic modules
 ├── worlds/               # Webots world files (.wbt), generated; layouts/ has the drawings
 ├── pyproject.toml        # Python version + package list
@@ -403,37 +413,7 @@ results/survivors_*.csv
 
 ---
 
-## 10. Daily workflow
-
-```bash
-git pull
-uv sync --all-groups               # in case dependencies changed
-git switch -c feat/<short-name>    # one branch per task
-
-# ... work, test in Webots ...
-
-uv run pytest
-uv run ruff check .
-uv run basedpyright
-git add -A && git commit -m "feat: short description"
-git push -u origin feat/<short-name>
-```
-
-- Keep `main` always runnable.
-- **Every PR is squash-merged** (GitHub: *Squash and merge*), so `main` gets one commit per PR. Never use *Create a merge commit* or *Rebase and merge*.
-- **After a squash merge, update your own branches.** A branch that started from the merged branch (a stacked PR) still contains the old, unsquashed commits. Move it onto the new `main`:
-  ```bash
-  git fetch origin
-  git rebase --onto origin/main <old tip of the merged branch> <your branch>
-  git push --force-with-lease
-  ```
-  A branch that started from `main` only needs `git rebase origin/main` (and a force push if it was pushed before). Delete local copies of merged branches (`git branch -D <branch>`), and never merge them into new work.
-- Merge small changes often (at least daily).
-- Test robot behaviour in Webots before merging — passing `pytest` doesn't mean the robot drives correctly.
-
----
-
-## 11. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
@@ -446,6 +426,4 @@ git push -u origin feat/<short-name>
 | Editor: `controller` or `numpy` unresolved | Editor not using `.venv`, or symlink missing | Redo [§4](#4-link-webots-for-your-editor-webots); reload window |
 | `uv run basedpyright` works, editor doesn't | Editor problem, not config | Disable competing Python extensions; select `.venv`; reload |
 | Changed settings, nothing changed | Webots keeps old state | **File → Reload World** or restart Webots |
-| Merge conflict in a `.wbt` file | Two people edited a world | Keep one version, redo the other change in Webots; respect ownership |
 | Added a package, Webots can't find it | Installed with pip, or world not reloaded | `uv add <pkg>`, then reload the world |
-| `uv run pytest` exits with code 5 | No tests exist yet | Normal — add tests in `tests/` |
