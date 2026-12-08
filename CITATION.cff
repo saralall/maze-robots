@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+title: "Cooperative Scout Robots for Locating Survivors"
+message: "If you use this software, please cite it as below."
+type: software
+authors:
+  - family-names: "Oliinyk"
+    given-names: "Leonid"
+    orcid: "https://orcid.org/0009-0000-9392-2271"
+  - family-names: "Lall"
+    given-names: "Sara"
+version: 1.0.0
+date-released: 2026-12-08
+abstract: "Two simulated e-puck robots search a custom maze (a damaged building) for survivors and avoid hazards. Both follow the right-hand wall with PD control, estimate their position by compass-aided odometry, detect survivors with the camera and hazards with floor sensors, and share findings and a 'half done' status by radio, which halves the mission time. Built in Webots with Python and evaluated in 90 simulated runs with sensor noise."
+keywords:
+  - "robotics"
+  - "search and rescue"
+  - "multi-robot"
+  - "Webots"
+  - "e-puck"
+  - "wall following"
+  - "PD control"
+  - "odometry"
+  - "simulation"
+license: "MIT"
+repository-code: "https://github.com/saralall/maze-robots"
