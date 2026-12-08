@@ -372,7 +372,7 @@ uv run python analysis/plots.py                                  # results/chart
 uv run python analysis/rescue_map.py                             # results/charts/rescue_map_*.png
 ```
 
-The setups are in `SETUPS` in `scripts/run_experiments.py`: `T1R`, `T2R`, `T3R`, `T4R` and `T8R` (with sensor noise level 1 and random start offsets) and `SV` (survivors moved away from the wall, not in the default run; its failures print as `FAIL (allowed)`). The results are summarised in [Results](#results).
+The setups are in `SETUPS` in `scripts/run_experiments.py`: `T1R`, `T2R`, `T3R`, `T4R` and `T8R` (with sensor noise level 1 and random start offsets) and `SV` (survivors moved away from the wall, not in the default run; its failures print as `FAIL (allowed)`). The results are summarised in [Results](#results). Codes and their plain names: `T1R` one robot, `T2R` two robots without radio, `T3R` two robots with radio (the full design), `T4R` simple (bang-bang) steering, `T8R` partner breakdown, `SV` survivors off the wall.
 
 The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8R only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
 
