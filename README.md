@@ -38,6 +38,23 @@ Three mazes with 30 cm corridors and no loops. Red cylinders are survivors, blac
 
 ---
 
+## The robot
+
+<img src="media/epuck.jpg" alt="The e-puck robot in Webots" width="420">
+
+The e-puck, a small two-wheeled teaching robot (7.4 cm wide), with the sensors it uses here:
+
+| Sensor | Used for |
+| --- | --- |
+| 8 infrared distance sensors | wall following, wall ahead, openings |
+| Compass (added) | direction: turns, steering damping, odometry |
+| Wheel encoders | odometry (distance driven) |
+| 3 floor sensors (added) | dark hazard tiles |
+| Camera | red survivors |
+| Radio | sharing survivors, hazards and the "half done" status |
+
+---
+
 ## Quick start (copy-paste)
 
 Run **once** per computer, from top to bottom. Every step is explained below.
@@ -84,6 +101,7 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
 - [Maze Robots](#maze-robots)
   - [Results](#results)
   - [The mazes](#the-mazes)
+  - [The robot](#the-robot)
   - [Quick start (copy-paste)](#quick-start-copy-paste)
   - [Contents](#contents)
   - [1. Install Webots](#1-install-webots)
