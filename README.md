@@ -4,6 +4,8 @@ Two e-puck robots enter a custom maze (a damaged building) through two entrances
 
 University team project, finished and defended in December 2026.
 
+![Two robots searching maze_a](media/demo.gif)
+
 > **Platform:** Linux (any distribution). Commands assume `bash`.
 > Using zsh? Replace `~/.bashrc` with `~/.zshrc` everywhere.
 
@@ -380,7 +382,7 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 │   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
 │   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (survivors, start offsets)
 │   └── check_python/     #   Setup check: Python path + numpy status
-├── docs/images/          # Pictures of the three mazes
+├── media/                # Demo GIF and pictures of the three mazes
 ├── results/              # Summary CSVs and charts (raw per-run logs are git-ignored)
 ├── scripts/
 │   ├── check_env.py      # Smoke-tests every Python package
