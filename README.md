@@ -1,15 +1,11 @@
-# Maze Robots
+# Cooperative Scout Robots for Locating Survivors
 
 Two e-puck robots enter a custom maze (a damaged building) through two entrances, search it for survivors (red cylinders, camera), avoid hazards (dark floor, floor sensors), share what they find by radio, and finish at the other robot's entrance. Both follow the right wall. Simulated in **Webots R2025a**, programmed in **Python**, environment managed with **uv**.
-
-University team project, finished and defended in December 2026.
 
 ![Two robots searching maze_a](media/demo.gif)
 
 > **Platform:** Linux (any distribution). Commands assume `bash`.
 > Using zsh? Replace `~/.bashrc` with `~/.zshrc` everywhere.
-
----
 
 ## Results
 
@@ -26,8 +22,6 @@ University team project, finished and defended in December 2026.
 
 Charts are in `results/charts/`, the numbers per run in `results/summary.csv` and per setup in `results/summary_by_setup.csv`.
 
----
-
 ## The mazes
 
 Three mazes with 30 cm corridors and no loops. Red cylinders are survivors, black tiles are hazards, A and B are the entrances.
@@ -36,13 +30,11 @@ Three mazes with 30 cm corridors and no loops. Red cylinders are survivors, blac
 | --- | --- | --- |
 | ![maze_a](media/maze_a.jpg) | ![maze_b](media/maze_b.jpg) | ![maze_c](media/maze_c.jpg) |
 
----
-
 ## The robot
 
-<img src="media/epuck.jpg" alt="The e-puck robot in Webots" width="420">
+![The e-puck robot in Webots](media/epuck.jpg)
 
-The e-puck, a small two-wheeled teaching robot (7.4 cm wide), with the sensors it uses here:
+The e-puck, a small two-wheeled teaching robot (about 7 cm wide), with the sensors it uses here:
 
 | Sensor | Used for |
 | --- | --- |
@@ -52,8 +44,6 @@ The e-puck, a small two-wheeled teaching robot (7.4 cm wide), with the sensors i
 | 3 floor sensors (added) | dark hazard tiles |
 | Camera | red survivors |
 | Radio | sharing survivors, hazards and the "half done" status |
-
----
 
 ## Quick start (copy-paste)
 
@@ -94,11 +84,9 @@ webots worlds/maze_test.wbt
 
 Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
 
----
-
 ## Contents
 
-- [Maze Robots](#maze-robots)
+- [Cooperative Scout Robots for Locating Survivors](#cooperative-scout-robots-for-locating-survivors)
   - [Results](#results)
   - [The mazes](#the-mazes)
   - [The robot](#the-robot)
@@ -117,7 +105,7 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
   - [3. Set up the project](#3-set-up-the-project)
     - [Check that every package works on your CPU](#check-that-every-package-works-on-your-cpu)
   - [4. Link Webots for your editor (`.webots`)](#4-link-webots-for-your-editor-webots)
-    - [Check](#check-1)
+    - [Check the Link](#check-the-link)
     - [Editor (VSCodium / VS Code)](#editor-vscodium--vs-code)
   - [5. Connect Webots to the project's Python](#5-connect-webots-to-the-projects-python)
   - [6. Verify Python inside Webots](#6-verify-python-inside-webots)
@@ -133,11 +121,9 @@ Then do [§6 Verify Python inside Webots](#6-verify-python-inside-webots). Done.
     - [Git-ignored (local only)](#git-ignored-local-only)
   - [10. Troubleshooting](#10-troubleshooting)
 
----
-
 ## 1. Install Webots
 
-Install from the official **tar archive**: it works on any Linux distribution, needs no root access, and keeps the version fixed (**R2025a**). World files saved by another Webots version may not open correctly, don't mix versions.
+Install from the official **tar archive**: it works on any Linux distribution, needs no root access, and keeps the version fixed (**R2025a**). World files saved by another Webots version may not open correctly, so don't mix versions.
 
 ### Steps
 
@@ -160,8 +146,8 @@ source ~/.bashrc
 ### Check
 
 ```bash
-echo "$WEBOTS_HOME"      # → /home/<you>/.local/webots
-webots --version         # → Webots R2025a
+echo "$WEBOTS_HOME"  # → /home/<you>/.local/webots
+webots --version     # → Webots R2025a
 ```
 
 ### Notes
@@ -172,11 +158,9 @@ webots --version         # → Webots R2025a
   Install it with your distribution's package manager (`dnf`, `pacman`, `zypper`, `apt`, …).
 - **Reinstall / uninstall:** delete `~/.local/webots` and repeat the download step.
 
----
-
 ## 2. Install and use uv
 
-**uv** installs Python itself and all project packages into a local folder (`.venv/`). Every install gets exactly the same versions: packages are listed in `pyproject.toml` and locked in `uv.lock`. The Python version is set by the project, and uv downloads it automatically, you don't need to install Python yourself.
+**uv** installs Python itself and all project packages into a local folder (`.venv/`). Every install gets exactly the same versions: packages are listed in `pyproject.toml` and locked in `uv.lock`. The Python version is set by the project, and uv downloads it automatically. You don't need to install Python yourself.
 
 ### Install
 
@@ -206,7 +190,7 @@ uv --version
 - **Never use `pip install`.** Use `uv add`, so `pyproject.toml` and `uv.lock` stay correct.
 - Commit `pyproject.toml` **and** `uv.lock` together.
 - After pulling changes to `uv.lock`, run `uv sync --all-groups`.
-- Plain `uv run` includes the `dev` group but **not** `analysis`, add
+- Plain `uv run` includes the `dev` group but **not** `analysis`. Add
   `--all-groups` when you need pandas/matplotlib.
 
 ### Package groups
@@ -221,10 +205,8 @@ uv --version
 
 `numpy` is pinned to `<2.4` on purpose. NumPy 2.4+ requires newer CPU instructions and crashes with **exit code 132 ("illegal instruction")** on older processors. Keep the pin.
 
-> The Webots `controller` module is **not** a pip package, it ships with Webots.
+> The Webots `controller` module is **not** a pip package. It ships with Webots.
 > Don't install `controller` from PyPI (an unrelated package has that name).
-
----
 
 ## 3. Set up the project
 
@@ -260,8 +242,6 @@ OK       pandas: ...
 
 Run it again after any `uv sync` that changes package versions.
 
----
-
 ## 4. Link Webots for your editor (`.webots`)
 
 Your editor and `basedpyright` need to find the Webots `controller` module. Its location differs per computer, so the project config uses a **fixed relative path** (`.webots/lib/controller/python`), and each developer creates a symlink to their own Webots install. Run from the project root:
@@ -274,24 +254,22 @@ ln -sfn "$WEBOTS_HOME" .webots
 - `.webots` is git-ignored, so the link is never committed.
 - It won't slow down tools: pytest and basedpyright skip hidden folders by default, and ruff skips git-ignored paths.
 
-### Check
+### Check the Link
 
 ```bash
-ls .webots/lib/controller/python/controller   # should list files
-uv run basedpyright controllers/              # no "import could not be resolved"
+ls .webots/lib/controller/python/controller  # should list files
+uv run basedpyright controllers/             # no "import could not be resolved"
 ```
 
 ### Editor (VSCodium / VS Code)
 
 1. Install the **basedpyright** extension (publisher: *detachhead*).
-2. Disable other Python language servers in this workspace (Jedi, other Pyright extensions), two at once conflict.
+2. Disable other Python language servers in this workspace (Jedi, other Pyright extensions). Two at once conflict.
 3. Command palette → **Python: Select Interpreter** → choose `.venv`.
 4. Command palette → **Developer: Reload Window**.
 
 > The symlink only helps the **editor and type checker**. Webots finds `controller`
 > on its own when it runs a controller.
-
----
 
 ## 5. Connect Webots to the project's Python
 
@@ -313,8 +291,6 @@ By default Webots uses the system `python`, which doesn't have our packages. Poi
 > `[python]` and `COMMAND = <path>`. It overrides Preferences for that controller
 > only. The path is machine-specific, so `runtime.ini` is git-ignored.
 
----
-
 ## 6. Verify Python inside Webots
 
 The `check_python` controller prints which Python Webots uses and whether NumPy loads.
@@ -333,8 +309,6 @@ numpy OK: 2.3.x
 
 All three correct → setup done. Close the world **without saving**.
 
----
-
 ## 7. Open or generate a world
 
 The repository **already is a Webots project** (it has `worlds/` and `controllers/`). **Don't** use *File → New → New Project Directory*.
@@ -342,7 +316,7 @@ The repository **already is a Webots project** (it has `worlds/` and `controller
 ### Open a world
 
 ```bash
-webots worlds/maze_test.wbt      # run from the project root
+webots worlds/maze_test.wbt  # run from the project root
 ```
 
 Or in Webots: **File → Open World…** → pick a file in `worlds/`.
@@ -358,9 +332,7 @@ uv run python scripts/gen_maze.py worlds/layouts/maze_a.txt worlds/maze_a.wbt
 ### Rules for world files
 
 - Don't save a world after testing in it: change the layout and generate it again instead.
-- Webots creates hidden helper files next to worlds (`.<name>.wbproj`, `.<name>.png`/`.jpg`). They're git-ignored, don't commit them.
-
----
+- Webots creates hidden helper files next to worlds (`.<name>.wbproj`, `.<name>.png`/`.jpg`). They're git-ignored, so don't commit them.
 
 ## 8. Run the scouts
 
@@ -387,44 +359,42 @@ Settings can be changed for one run with `controllerArgs` entries of the form `N
 ### Experiments (headless)
 
 ```bash
-uv run python scripts/run_experiments.py --seeds 5   # the 5 realistic setups on all mazes (75 runs), about 12 min
+uv run python scripts/run_experiments.py --seeds 5               # the 5 realistic setups on all mazes (75 runs), about 12 min
 uv run python scripts/run_experiments.py --setups SV --seeds 5   # survivors off the wall
-uv run python analysis/experiments.py                # results/summary.csv, summary_by_setup.csv
-uv run python analysis/plots.py                      # results/charts/*.png
-uv run python analysis/rescue_map.py                 # results/charts/rescue_map_*.png
+uv run python analysis/experiments.py                            # results/summary.csv, summary_by_setup.csv
+uv run python analysis/plots.py                                  # results/charts/*.png
+uv run python analysis/rescue_map.py                             # results/charts/rescue_map_*.png
 ```
 
-The setups are listed in the docstring of `scripts/run_experiments.py`: `T1R`, `T2R`, `T3R`, `T4R` and `T8R` (with sensor noise level 1 and random start offsets) and `SV` (survivors moved away from the wall, not in the default run; its failures print as `FAIL (allowed)`). The results are summarised in [Results](#results).
+The setups are in `SETUPS` in `scripts/run_experiments.py`: `T1R`, `T2R`, `T3R`, `T4R` and `T8R` (with sensor noise level 1 and random start offsets) and `SV` (survivors moved away from the wall, not in the default run; its failures print as `FAIL (allowed)`). The results are summarised in [Results](#results).
 
 The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and knowing every survivor; in T8R only robot 1 must finish). Headless runs switch the demo visuals off; `--visuals` keeps them on.
 
 **Parallel runs.** Each headless Webots still connects to the desktop's display to draw the robot cameras. The default is 6 runs in parallel (fewer on small machines); 15 crashed the desktop's X server (Xwayland). `--xvfb` gives the batch its own virtual display instead: it never touches the desktop and allows more workers (`--workers N`), with identical results, but the cameras are then drawn by the CPU and runs are about 2.5 times slower. Smaller runs: `--layouts maze_a --setups T3R --seeds 1`.
 
----
-
 ## 9. Project structure
 
 ```text
 .
-├── analysis/             # Judging runs from the logs: metrics, summary CSVs, charts, rescue map
-├── controllers/          # Robot programs, one folder per controller
-│   ├── scout/            #   The scout robot (state machine, wall follower, vision, radio, logs)
+├── analysis/              # Judging runs from the logs: metrics, summary CSVs, charts, rescue map
+├── controllers/           # Robot programs, one folder per controller
+│   ├── scout/             #   The scout robot (state machine, wall follower, vision, radio, logs)
 │   ├── supervisor_logger/ #  Logs the true robot poses (analysis only); demo visuals; scenario variation (survivors, start offsets)
-│   └── check_python/     #   Setup check: Python path + numpy status
-├── media/                # Demo GIF and pictures of the three mazes
-├── results/              # Summary CSVs and charts (raw per-run logs are git-ignored)
+│   └── check_python/      #   Setup check: Python path + numpy status
+├── media/                 # Demo GIF, maze and robot pictures
+├── results/               # Summary CSVs and charts (raw per-run logs are git-ignored)
 ├── scripts/
-│   ├── check_env.py      # Smoke-tests every Python package
-│   ├── gen_maze.py       # World generator: worlds/layouts/*.txt -> worlds/*.wbt
+│   ├── check_env.py         # Smoke-tests every Python package
+│   ├── gen_maze.py          # World generator: worlds/layouts/*.txt -> worlds/*.wbt
 │   └── run_experiments.py   # Headless scout experiments (T1R, T2R, T3R, T4R, T8R, SV)
-├── tests/                # pytest tests of the pure-logic modules
-├── worlds/               # Webots world files (.wbt), generated; layouts/ has the drawings
-├── pyproject.toml        # Python version + package list
-├── uv.lock               # Exact locked versions (commit it!)
+├── tests/                   # pytest tests of the pure-logic modules
+├── worlds/                  # Webots world files (.wbt), generated; layouts/ has the drawings
+├── pyproject.toml           # Python version + package list
+├── uv.lock                  # Exact locked versions (commit it!)
 └── README.md
 ```
 
-**Controller naming rule (Webots):** the folder and its main file share a name — `controllers/<name>/<name>.py`.
+**Controller naming rule (Webots):** the folder and its main file share a name: `controllers/<name>/<name>.py`.
 
 ### Git-ignored (local only)
 
@@ -432,17 +402,15 @@ The runner prints PASS or FAIL per run (PASS: every robot DONE before 300 s and 
 .venv/
 __pycache__/
 *.pyc
-.webots            # symlink: NO trailing slash, or Git won't ignore it
+.webots             # symlink: NO trailing slash, or Git won't ignore it
 worlds/.*.wbproj
 worlds/.*.png
 worlds/.*.jpg
-results/true_*.csv       # raw per-run logs; only summaries and charts are committed
+results/true_*.csv  # raw per-run logs; only summaries and charts are committed
 results/scout_*.csv
 results/reports_*.csv
 results/survivors_*.csv
 ```
-
----
 
 ## 10. Troubleshooting
 
